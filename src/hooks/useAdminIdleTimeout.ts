@@ -58,7 +58,9 @@ export function useAdminIdleTimeout(): void {
       window.clearTimeout(timerRef.current);
     }
     timerRef.current = window.setTimeout(() => {
-      void checkInactivity() || void performTimeoutLogout();
+      if (!checkInactivity()) {
+        void performTimeoutLogout();
+      }
     }, INACTIVITY_LIMIT);
   }, [checkInactivity, performTimeoutLogout]);
 
