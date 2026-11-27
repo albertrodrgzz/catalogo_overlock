@@ -104,7 +104,8 @@ export function trackProductView(productId: string, modality: Modality): void {
 export function trackAddToCart(
   productId: string,
   size: SizeKey,
-  modality: Modality
+  modality: Modality,
+  quantity = 1
 ): void {
   if (isAdminRoute() || !productId) return;
 
@@ -114,7 +115,7 @@ export function trackAddToCart(
       event_type: 'add_to_cart',
       selected_size: size,
       modality,
-      quantity: 1,
+      quantity: Math.max(1, Math.floor(quantity)),
     },
   ]);
 }

@@ -94,6 +94,8 @@ export function ProductFormModal({
   const [skuNotice, setSkuNotice] = useState<string | null>(null);
   const [nameFocused, setNameFocused] = useState(false);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
+  const collectionsRef = useRef(collections);
+  collectionsRef.current = collections;
 
   useBodyScrollLock(isOpen);
 
@@ -132,7 +134,7 @@ export function ProductFormModal({
     } else {
       setName('');
       setSku('');
-      setCollectionId(collections[0]?.id ?? '');
+      setCollectionId(collectionsRef.current[0]?.id ?? '');
       setPriceBcv('16');
       setModality('inmediata');
       setIsActive(true);
@@ -141,7 +143,8 @@ export function ProductFormModal({
       setPreorderSizes({ S: true, M: true, L: true, XL: true });
       setImages([]);
     }
-  }, [isOpen, editingProduct, collections]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, editingProduct?.id]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -365,6 +368,17 @@ export function ProductFormModal({
     setErrorMsg(null);
     try {
       await onSave(payload, editingProduct?.id);
+      if (editingProduct && imageStorage.deleteImage) {
+        const keptUrls = new Set(payload.images);
+        const removedUrls = editingProduct.images.filter(
+          (url) => !keptUrls.has(url)
+        );
+        if (removedUrls.length > 0) {
+          void Promise.allSettled(
+            removedUrls.map((url) => imageStorage.deleteImage!(url))
+          );
+        }
+      }
       onClose();
     } catch (err) {
       setErrorMsg(
@@ -471,7 +485,7 @@ export function ProductFormModal({
                         className="px-3 py-2 flex items-center gap-2.5 hover:bg-bg-elevated/60"
                       >
                         <img
-                          src={match.images[0] || '/assets/emblema-circular.png'}
+                          src={match.images[0] || '/assets/emblema-circular.webp'}
                           alt=""
                           className="w-8 h-10 rounded-md object-cover bg-bg-primary border border-[#262626] shrink-0"
                         />

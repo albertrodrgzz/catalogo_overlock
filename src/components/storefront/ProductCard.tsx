@@ -33,7 +33,7 @@ export const ProductCard = memo(function ProductCard({
     Boolean(storeConfig?.featured_collection_id) &&
     storeConfig?.featured_collection_id === product.collection_id;
 
-  const coverImage = product.images[0] || '/assets/emblema-circular.png';
+  const coverImage = product.images[0] || '/assets/emblema-circular.webp';
   const isAboveFold = index < 4;
 
   const availableSizesText = product.enabled_sizes

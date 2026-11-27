@@ -8,7 +8,7 @@ export function Footer() {
       <div className="max-w-6xl mx-auto flex flex-col items-center text-center gap-3">
         {!logoError ? (
           <img
-            src="/assets/logo-vertical.png"
+            src="/assets/logo-vertical.webp"
             alt="OVERLOCK"
             onError={() => setLogoError(true)}
             className="h-14 w-auto object-contain opacity-90 select-none"

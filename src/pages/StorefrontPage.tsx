@@ -30,7 +30,8 @@ import {
 } from '../types';
 
 export function StorefrontPage() {
-  const { totalUnits, payToday, isCartOpen, openCart } = useCart();
+  const { totalUnits, payToday, isCartOpen, openCart, syncWithCatalog } =
+    useCart();
   const { recentIds, recordProductView } = useRecentlyViewed();
 
   const [collections, setCollections] = useState<Collection[]>([]);
@@ -71,6 +72,7 @@ export function StorefrontPage() {
       ]);
       setCollections(cols);
       setProducts(prods);
+      syncWithCatalog(prods);
       setStoreConfig(cfg);
 
       if (isInitial && !deepLinkHandledRef.current) {
@@ -93,7 +95,7 @@ export function StorefrontPage() {
     } finally {
       if (isInitial) setLoading(false);
     }
-  }, []);
+  }, [syncWithCatalog]);
 
   useEffect(() => {
     void loadCatalog(true);

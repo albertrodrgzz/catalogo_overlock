@@ -62,7 +62,7 @@ export function AdminLoginPage() {
         <div className="flex flex-col items-center text-center gap-3">
           {!logoError ? (
             <img
-              src="/assets/logo-vertical.png"
+              src="/assets/logo-vertical.webp"
               alt="OVERLOCK"
               onError={() => setLogoError(true)}
               className="h-16 w-auto object-contain select-none"

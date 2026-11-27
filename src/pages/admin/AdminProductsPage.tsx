@@ -13,6 +13,7 @@ import {
   isProductSoldOut,
   updateProduct,
 } from '../../services/catalogService';
+import { imageStorage } from '../../services/imageStorage';
 import type {
   Collection,
   Product,
@@ -215,6 +216,11 @@ export function AdminProductsPage() {
 
     try {
       await deleteProduct(product.id);
+      if (imageStorage.deleteImage && product.images.length > 0) {
+        void Promise.allSettled(
+          product.images.map((url) => imageStorage.deleteImage!(url))
+        );
+      }
     } catch (err) {
       setProducts(prevSnapshot);
       setFeedbackError(

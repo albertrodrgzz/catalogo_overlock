@@ -28,7 +28,7 @@ export function ProductQuickCard({
 }: ProductQuickCardProps) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const soldOut = isProductSoldOut(product);
-  const coverImage = product.images[0] || '/assets/emblema-circular.png';
+  const coverImage = product.images[0] || '/assets/emblema-circular.webp';
 
   return (
     <article

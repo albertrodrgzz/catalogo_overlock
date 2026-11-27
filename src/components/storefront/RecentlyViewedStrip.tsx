@@ -39,7 +39,7 @@ export function RecentlyViewedStrip({
       <div className="flex gap-2.5 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-1">
         {recentProducts.map((product) => {
           const soldOut = isProductSoldOut(product);
-          const coverImage = product.images[0] || '/assets/emblema-circular.png';
+          const coverImage = product.images[0] || '/assets/emblema-circular.webp';
 
           return (
             <button

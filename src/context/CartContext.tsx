@@ -145,6 +145,7 @@ interface CartContextValue {
     nextQuantity: number
   ) => void;
   removeItem: (productId: string, size: SizeKey, modality: Modality) => void;
+  syncWithCatalog: (activeProducts: Product[]) => void;
   clearCart: () => void;
 }
 
@@ -285,7 +286,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
                 quantity: initialQty,
                 modality,
                 price_bcv: product.price_bcv,
-                thumbnail: product.images[0] || '/assets/emblema-circular.png',
+                thumbnail: product.images[0] || '/assets/emblema-circular.webp',
                 max_stock: maxStock,
               },
             ];
@@ -392,6 +393,83 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setStockWarning(null);
   }, []);
 
+  const syncWithCatalog = useCallback(
+    (activeProducts: Product[]) => {
+      const prev = itemsRef.current;
+      if (prev.length === 0) return;
+
+      const productMap = new Map(activeProducts.map((p) => [p.id, p]));
+      let changed = false;
+      let adjustedStockOrRemoved = false;
+      const next: CartItem[] = [];
+
+      for (const item of prev) {
+        const prod = productMap.get(item.productId);
+        if (!prod || !prod.is_active) {
+          changed = true;
+          adjustedStockOrRemoved = true;
+          continue;
+        }
+
+        const nextThumb = prod.images[0] || '/assets/emblema-circular.webp';
+        let nextQty = item.quantity;
+        let nextMaxStock = item.max_stock;
+
+        if (item.modality === 'inmediata') {
+          const liveStock = Math.max(
+            0,
+            Number(prod.stock_by_size?.[item.size] ?? 0)
+          );
+          nextMaxStock = liveStock;
+          if (liveStock === 0) {
+            changed = true;
+            adjustedStockOrRemoved = true;
+            continue;
+          }
+          if (nextQty > liveStock) {
+            nextQty = liveStock;
+            changed = true;
+            adjustedStockOrRemoved = true;
+          }
+        } else {
+          nextMaxStock = null;
+        }
+
+        if (
+          prod.price_bcv !== item.price_bcv ||
+          prod.name !== item.name ||
+          prod.sku !== item.sku ||
+          nextThumb !== item.thumbnail ||
+          nextMaxStock !== item.max_stock
+        ) {
+          changed = true;
+        }
+
+        next.push({
+          ...item,
+          name: prod.name,
+          sku: prod.sku,
+          price_bcv: prod.price_bcv,
+          thumbnail: nextThumb,
+          quantity: nextQty,
+          max_stock: nextMaxStock,
+        });
+      }
+
+      if (changed) {
+        itemsRef.current = next;
+        setItems(next);
+      }
+
+      if (adjustedStockOrRemoved) {
+        triggerStockWarning(
+          'Tu carrito se actualizó según el stock disponible del catálogo'
+        );
+      }
+    },
+    [triggerStockWarning]
+  );
+
   const inmediataItems = useMemo(
     () => items.filter((i) => i.modality === 'inmediata'),
     [items]
@@ -431,6 +509,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       addItem,
       updateQuantity,
       removeItem,
+      syncWithCatalog,
       clearCart,
     }),
     [
@@ -448,6 +527,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       addItem,
       updateQuantity,
       removeItem,
+      syncWithCatalog,
       clearCart,
     ]
   );

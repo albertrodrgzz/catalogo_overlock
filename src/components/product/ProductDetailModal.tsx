@@ -148,7 +148,7 @@ export function ProductDetailModal({
     if (!product) return [];
     return product.images.length > 0
       ? product.images
-      : ['/assets/emblema-circular.png'];
+      : ['/assets/emblema-circular.webp'];
   }, [product]);
 
   const collectionName = useMemo(() => {
@@ -366,7 +366,7 @@ export function ProductDetailModal({
 
       const added = addItem(product, entry.size, safeQty, entry.modality);
       if (added) {
-        trackAddToCart(product.id, entry.size, entry.modality);
+        trackAddToCart(product.id, entry.size, entry.modality, safeQty);
         addedTotal += safeQty;
       }
     }

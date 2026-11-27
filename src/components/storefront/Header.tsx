@@ -27,7 +27,7 @@ export function Header({
         >
           {!logoError ? (
             <img
-              src="/assets/logo-horizontal.png"
+              src="/assets/logo-horizontal.webp"
               alt="OVERLOCK"
               onError={() => setLogoError(true)}
               className="h-7 sm:h-8 w-auto object-contain select-none"
