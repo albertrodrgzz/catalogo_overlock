@@ -59,21 +59,17 @@ export function ProductCard({
           }`}
         />
 
-        {/* Badges técnicos esquina superior izquierda (rounded-md) */}
+        {/* Badges esquina superior izquierda */}
         <div className="absolute top-2 left-2 flex flex-col items-start gap-1 pointer-events-none max-w-[calc(100%-1rem)]">
           {soldOut ? (
             <span className="px-2 py-0.5 rounded-md bg-status-agotado-bg backdrop-blur-sm border border-status-agotado/50 text-status-agotado-text font-display font-bold uppercase tracking-wider text-[10px]">
               Agotado
             </span>
-          ) : product.modality === 'inmediata' ? (
-            <span className="px-2 py-0.5 rounded-md bg-bg-primary/85 backdrop-blur-sm border border-status-inmediata/40 text-status-inmediata-text font-display font-bold uppercase tracking-wider text-[10px]">
-              Entrega Inmediata
-            </span>
-          ) : (
+          ) : product.modality === 'bajo_pedido' ? (
             <span className="px-2 py-0.5 rounded-md bg-accent-sand text-accent-ink font-display font-bold uppercase tracking-wider text-[10px]">
               Bajo Pedido
             </span>
-          )}
+          ) : null}
 
           {isFeaturedCampaign && !soldOut && (
             <span className="px-1.5 py-0.5 rounded-md bg-bg-primary/90 backdrop-blur-sm border border-accent-sand/30 text-accent-sand font-display font-bold uppercase tracking-wider text-[9px]">
@@ -81,11 +77,18 @@ export function ProductCard({
             </span>
           )}
 
-          {scarcityLabel && !soldOut && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-status-pedido-bg backdrop-blur-sm border border-accent-sand/35 text-accent-sand font-display font-bold uppercase tracking-wider text-[9px]">
-              <span className="w-1.5 h-1.5 rounded-full bg-accent-sand shrink-0" />
-              <span>{scarcityLabel}</span>
+          {scarcityLabel === 'Última unidad' && !soldOut ? (
+            <span className="bg-red-950/85 text-red-200 border border-red-500/40 backdrop-blur-sm text-[10px] font-semibold tracking-wider uppercase px-2 py-0.5 rounded-full">
+              ÚLTIMA UNIDAD
             </span>
+          ) : (
+            scarcityLabel &&
+            !soldOut && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-status-pedido-bg backdrop-blur-sm border border-accent-sand/35 text-accent-sand font-display font-bold uppercase tracking-wider text-[9px]">
+                <span className="w-1.5 h-1.5 rounded-full bg-accent-sand shrink-0" />
+                <span>{scarcityLabel}</span>
+              </span>
+            )
           )}
         </div>
       </div>
@@ -100,38 +103,38 @@ export function ProductCard({
           {product.name}
         </h3>
 
-        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 pt-0.5">
+        {/* Fila compacta: Precio a la izquierda + Tallas disponibles a la derecha */}
+        <div className="flex items-center justify-between gap-2 pt-0.5">
           <span className="text-sm sm:text-base font-semibold text-text-primary tabular-nums-data">
             {formatPriceBcv(product.price_bcv)}
           </span>
-        </div>
 
-        {/* Indicador minimalista de tallas */}
-        <div
-          className="flex items-center gap-1.5 text-[11px] text-text-secondary tabular-nums-data pt-0.5"
-          aria-label="Tallas disponibles"
-        >
-          {product.enabled_sizes.map((size, idx) => {
-            const available = isSizeAvailable(product, size);
-            return (
-              <span key={size} className="inline-flex items-center gap-1.5">
-                {idx > 0 && (
-                  <span className="text-border-subtle" aria-hidden="true">
-                    ·
+          <div
+            className="flex items-center gap-1 text-[11px] text-text-secondary tabular-nums-data shrink-0"
+            aria-label="Tallas disponibles"
+          >
+            {product.enabled_sizes.map((size, idx) => {
+              const available = isSizeAvailable(product, size);
+              return (
+                <span key={size} className="inline-flex items-center gap-1">
+                  {idx > 0 && (
+                    <span className="text-border-subtle" aria-hidden="true">
+                      ·
+                    </span>
+                  )}
+                  <span
+                    className={
+                      available
+                        ? 'text-text-secondary font-medium'
+                        : 'line-through text-text-secondary/35'
+                    }
+                  >
+                    {size}
                   </span>
-                )}
-                <span
-                  className={
-                    available
-                      ? 'text-text-secondary font-medium'
-                      : 'line-through text-text-secondary/35'
-                  }
-                >
-                  {size}
                 </span>
-              </span>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
 
         {/* Botón directo para prendas agotadas en Entrega Inmediata */}

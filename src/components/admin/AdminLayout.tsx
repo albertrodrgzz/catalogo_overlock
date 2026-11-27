@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useAdminIdleTimeout } from '../../hooks/useAdminIdleTimeout';
 import { isMockMode } from '../../lib/supabase';
 import { IOS_EASE } from '../../utils/motion';
 
@@ -28,6 +29,7 @@ export function AdminLayout() {
   const { user, signOut } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  useAdminIdleTimeout();
 
   const handleSignOut = async () => {
     await signOut();

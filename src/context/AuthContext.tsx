@@ -104,6 +104,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             MOCK_AUTH_KEY,
             JSON.stringify(demoUser)
           );
+          window.sessionStorage.setItem(
+            'overlock_admin_last_active',
+            String(Date.now())
+          );
         } catch {
           // Silencioso
         }
@@ -123,11 +127,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     if (data.user) {
+      try {
+        window.sessionStorage.setItem(
+          'overlock_admin_last_active',
+          String(Date.now())
+        );
+      } catch {
+        // Silencioso
+      }
       setUser({ id: data.user.id, email: data.user.email ?? normalizedEmail });
     }
   }, []);
 
   const signOut = useCallback(async () => {
+    try {
+      window.sessionStorage.removeItem('overlock_admin_last_active');
+    } catch {
+      // Silencioso
+    }
+
     if (isMockMode || !supabase) {
       try {
         window.sessionStorage.removeItem(MOCK_AUTH_KEY);

@@ -1,4 +1,4 @@
-import { Lock, LogIn } from 'lucide-react';
+import { Clock, Lock, LogIn } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -18,6 +18,9 @@ export function AdminLoginPage() {
   const [logoError, setLogoError] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const isTimeout =
+    new URLSearchParams(location.search).get('timeout') === '1';
 
   if (isAuthenticated) {
     const target =
@@ -81,6 +84,19 @@ export function AdminLoginPage() {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
+          {isTimeout && (
+            <div
+              role="status"
+              className="flex items-start gap-2 rounded-xl bg-accent-sand/10 border border-accent-sand/30 px-3 py-2.5 text-xs text-accent-sand"
+            >
+              <Clock className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>
+                Tu sesión se cerró automáticamente tras 15 minutos de
+                inactividad.
+              </span>
+            </div>
+          )}
+
           <div className="space-y-1.5">
             <label
               htmlFor="admin-email"

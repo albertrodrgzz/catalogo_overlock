@@ -262,15 +262,6 @@ export function CartDrawer({ storeConfig }: CartDrawerProps) {
             </div>
           ) : (
             <>
-              {/* Aviso dinámico de abono del 50% */}
-              {hasPreorderItems && (
-                <div className="px-3 py-2 rounded-lg bg-accent-sand/10 border border-accent-sand/30 text-center">
-                  <p className="text-xs font-medium text-accent-sand">
-                    Las prendas Bajo Pedido se apartan con el 50% de abono
-                  </p>
-                </div>
-              )}
-
               {/* Feedback de límite de stock */}
               {stockWarning && (
                 <div
@@ -332,14 +323,9 @@ export function CartDrawer({ storeConfig }: CartDrawerProps) {
               {/* Sección Bajo Pedido */}
               {bajoPedidoItems.length > 0 && (
                 <section className="space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-display font-bold text-[11px] uppercase tracking-wider text-accent-sand">
-                      Bajo Pedido (50% Abono)
-                    </h3>
-                    <span className="text-[11px] text-text-secondary tabular-nums-data">
-                      50% hoy · 50% entrega
-                    </span>
-                  </div>
+                  <h3 className="font-display font-bold text-[11px] uppercase tracking-wider text-accent-sand">
+                    BAJO PEDIDO • 50% ABONO
+                  </h3>
                   <div className="space-y-2.5">
                     <AnimatePresence initial={false}>
                       {bajoPedidoItems.map((item) => (

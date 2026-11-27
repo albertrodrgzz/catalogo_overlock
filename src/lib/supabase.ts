@@ -32,7 +32,13 @@ export const isMockMode: boolean = forceMock || !hasValidCredentials;
 
 export const supabase: SupabaseClient | null = isMockMode
   ? null
-  : createClient(supabaseUrl, supabaseAnonKey);
+  : createClient(supabaseUrl, supabaseAnonKey, {
+      auth: {
+        storage: typeof window !== 'undefined' ? window.sessionStorage : undefined,
+        persistSession: true,
+        autoRefreshToken: true,
+      },
+    });
 
 const STORAGE_KEYS = {
   collections: 'overlock_mock_collections_v1',
