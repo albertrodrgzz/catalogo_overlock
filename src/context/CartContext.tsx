@@ -53,6 +53,22 @@ function isValidCartItem(raw: unknown): raw is CartItem {
   );
 }
 
+function normalizeRawCartItem(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object') return raw;
+  const item = raw as Record<string, unknown>;
+  const normalizedModality =
+    item.modality === 'on_demand'
+      ? 'bajo_pedido'
+      : item.modality === 'in_stock'
+        ? 'inmediata'
+        : item.modality;
+
+  return {
+    ...item,
+    modality: normalizedModality,
+  };
+}
+
 function readInitialCart(): CartItem[] {
   if (typeof window === 'undefined') return [];
   try {
@@ -61,30 +77,38 @@ function readInitialCart(): CartItem[] {
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
 
-    const valid = parsed.filter(isValidCartItem);
+    const valid = parsed.map(normalizeRawCartItem).filter(isValidCartItem);
     let preorderAccum = 0;
-    const clamped: CartItem[] = [];
+    const mergedMap = new Map<string, CartItem>();
 
     for (const item of valid) {
+      const lineId = getCartLineId(item.productId, item.size, item.modality);
+      const existing = mergedMap.get(lineId);
+
       if (item.modality === 'inmediata') {
+        const currentQty = existing?.quantity ?? 0;
+        const combined = currentQty + item.quantity;
         const qty =
           item.max_stock !== null
-            ? Math.min(item.quantity, Math.max(0, item.max_stock))
-            : item.quantity;
+            ? Math.min(combined, Math.max(0, item.max_stock))
+            : combined;
         if (qty >= 1) {
-          clamped.push({ ...item, quantity: qty });
+          mergedMap.set(lineId, { ...item, quantity: qty });
         }
       } else {
         const remaining = Math.max(0, MAX_RETAIL_ON_DEMAND - preorderAccum);
-        const qty = Math.min(item.quantity, remaining);
-        if (qty >= 1) {
-          preorderAccum += qty;
-          clamped.push({ ...item, quantity: qty });
+        const qtyToAdd = Math.min(item.quantity, remaining);
+        if (qtyToAdd >= 1) {
+          preorderAccum += qtyToAdd;
+          mergedMap.set(lineId, {
+            ...item,
+            quantity: (existing?.quantity ?? 0) + qtyToAdd,
+          });
         }
       }
     }
 
-    return clamped;
+    return Array.from(mergedMap.values());
   } catch {
     return [];
   }
