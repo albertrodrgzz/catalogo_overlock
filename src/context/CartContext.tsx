@@ -20,7 +20,7 @@ export function getCartLineId(
   size: SizeKey,
   modality: Modality
 ): string {
-  return `${productId}_${size}_${modality}`;
+  return `${productId}::${size}::${modality}`;
 }
 
 function isValidCartItem(raw: unknown): raw is CartItem {
@@ -128,6 +128,8 @@ const CartContext = createContext<CartContextValue | null>(null);
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<CartItem[]>(readInitialCart);
+  const itemsRef = useRef<CartItem[]>(items);
+  itemsRef.current = items;
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [stockWarning, setStockWarning] = useState<string | null>(null);
   const warningTimerRef = useRef<number | null>(null);
@@ -188,25 +190,24 @@ export function CartProvider({ children }: { children: ReactNode }) {
       }
 
       const targetLineId = getCartLineId(product.id, size, modality);
+      const prev = itemsRef.current;
       let added = false;
       let hitStockMax = false;
       let hitPreorderCap = false;
+      let nextItems = prev;
 
-      setItems((prev) => {
-        const currentPreorderTotal = prev
-          .filter((i) => i.modality === 'bajo_pedido')
-          .reduce((sum, i) => sum + i.quantity, 0);
+      const currentPreorderTotal = prev
+        .filter((i) => i.modality === 'bajo_pedido')
+        .reduce((sum, i) => sum + i.quantity, 0);
 
-        const remainingPreorder =
-          modality === 'bajo_pedido'
-            ? Math.max(0, MAX_RETAIL_ON_DEMAND - currentPreorderTotal)
-            : null;
+      const remainingPreorder =
+        modality === 'bajo_pedido'
+          ? Math.max(0, MAX_RETAIL_ON_DEMAND - currentPreorderTotal)
+          : null;
 
-        if (remainingPreorder !== null && remainingPreorder <= 0) {
-          hitPreorderCap = true;
-          return prev;
-        }
-
+      if (remainingPreorder !== null && remainingPreorder <= 0) {
+        hitPreorderCap = true;
+      } else {
         const index = prev.findIndex(
           (i) => getCartLineId(i.productId, i.size, i.modality) === targetLineId
         );
@@ -222,56 +223,56 @@ export function CartProvider({ children }: { children: ReactNode }) {
           if (addable <= 0) {
             if (maxStock !== null) hitStockMax = true;
             if (remainingPreorder !== null) hitPreorderCap = true;
-            return prev;
+          } else {
+            if (addable < quantity) {
+              if (maxStock !== null) hitStockMax = true;
+              if (remainingPreorder !== null) hitPreorderCap = true;
+            }
+            added = true;
+            nextItems = [...prev];
+            nextItems[index] = {
+              ...current,
+              quantity: current.quantity + addable,
+              max_stock: maxStock,
+            };
           }
-
-          if (addable < quantity) {
+        } else {
+          const maxInitial =
+            maxStock !== null
+              ? maxStock
+              : remainingPreorder ?? quantity;
+          const initialQty = Math.min(quantity, maxInitial);
+          if (initialQty <= 0) {
             if (maxStock !== null) hitStockMax = true;
             if (remainingPreorder !== null) hitPreorderCap = true;
+          } else {
+            if (initialQty < quantity) {
+              if (maxStock !== null) hitStockMax = true;
+              if (remainingPreorder !== null) hitPreorderCap = true;
+            }
+            added = true;
+            nextItems = [
+              ...prev,
+              {
+                productId: product.id,
+                sku: product.sku,
+                name: product.name,
+                size,
+                quantity: initialQty,
+                modality,
+                price_bcv: product.price_bcv,
+                thumbnail: product.images[0] || '/assets/emblema-circular.png',
+                max_stock: maxStock,
+              },
+            ];
           }
-
-          added = true;
-          const next = [...prev];
-          next[index] = {
-            ...current,
-            quantity: current.quantity + addable,
-            max_stock: maxStock,
-          };
-          return next;
         }
+      }
 
-        const maxInitial =
-          maxStock !== null
-            ? maxStock
-            : remainingPreorder ?? quantity;
-        const initialQty = Math.min(quantity, maxInitial);
-        if (initialQty <= 0) {
-          if (maxStock !== null) hitStockMax = true;
-          if (remainingPreorder !== null) hitPreorderCap = true;
-          return prev;
-        }
-
-        if (initialQty < quantity) {
-          if (maxStock !== null) hitStockMax = true;
-          if (remainingPreorder !== null) hitPreorderCap = true;
-        }
-
-        added = true;
-        return [
-          ...prev,
-          {
-            productId: product.id,
-            sku: product.sku,
-            name: product.name,
-            size,
-            quantity: initialQty,
-            modality,
-            price_bcv: product.price_bcv,
-            thumbnail: product.images[0] || '/assets/emblema-circular.png',
-            max_stock: maxStock,
-          },
-        ];
-      });
+      if (added) {
+        itemsRef.current = nextItems;
+        setItems(nextItems);
+      }
 
       if (hitPreorderCap) {
         triggerStockWarning(

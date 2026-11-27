@@ -1,6 +1,7 @@
 import { AnimatePresence, m } from 'framer-motion';
 import {
   ArrowLeft,
+  Check,
   Maximize2,
   Minus,
   Plus,
@@ -58,7 +59,17 @@ export function ProductDetailModal({
   const [selectedSize, setSelectedSize] = useState<SizeKey | null>(null);
   const [quantity, setQuantity] = useState(1);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [justAddedSize, setJustAddedSize] = useState<SizeKey | null>(null);
+  const addedTimerRef = useRef<number | null>(null);
   const touchStartX = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (addedTimerRef.current !== null) {
+        window.clearTimeout(addedTimerRef.current);
+      }
+    };
+  }, []);
 
   useBodyScrollLock(Boolean(product));
 
@@ -94,6 +105,11 @@ export function ProductDetailModal({
     setActiveImageIdx(0);
     setQuantity(1);
     setLightboxOpen(false);
+    setJustAddedSize(null);
+    if (addedTimerRef.current !== null) {
+      window.clearTimeout(addedTimerRef.current);
+      addedTimerRef.current = null;
+    }
 
     const firstAvailable = product.enabled_sizes.find((size) => {
       if (isPreorderFlow) {
@@ -169,6 +185,11 @@ export function ProductDetailModal({
     if (!isSizeEnabled(size)) return;
     setSelectedSize(size);
     setQuantity(1);
+    setJustAddedSize(null);
+    if (addedTimerRef.current !== null) {
+      window.clearTimeout(addedTimerRef.current);
+      addedTimerRef.current = null;
+    }
   };
 
   const handleTouchStart = (e: TouchEvent<HTMLDivElement>) => {
@@ -198,6 +219,15 @@ export function ProductDetailModal({
     trackAddToCart(product.id, selectedSize, effectiveModality);
     onAddedToCart(`Agregado al carrito • Talla ${selectedSize}`);
     setQuantity(1);
+
+    setJustAddedSize(selectedSize);
+    if (addedTimerRef.current !== null) {
+      window.clearTimeout(addedTimerRef.current);
+    }
+    addedTimerRef.current = window.setTimeout(() => {
+      setJustAddedSize(null);
+      addedTimerRef.current = null;
+    }, 1200);
   };
 
   const handleShare = async () => {
@@ -455,13 +485,18 @@ export function ProductDetailModal({
                   {product.enabled_sizes.map((size) => {
                     const enabled = isSizeEnabled(size);
                     const isSelected = selectedSize === size;
+                    const qtyInCartForSize = getItemQuantity(
+                      product.id,
+                      size,
+                      effectiveModality
+                    );
                     return (
                       <button
                         key={size}
                         type="button"
                         disabled={!enabled}
                         onClick={() => handleSelectSize(size)}
-                        className={`min-w-[52px] min-h-[46px] px-3.5 rounded-xl font-display font-bold text-sm tabular-nums-data border transition-all duration-200 ${
+                        className={`relative min-w-[52px] min-h-[46px] px-3.5 rounded-xl font-display font-bold text-sm tabular-nums-data border transition-all duration-200 ${
                           !enabled
                             ? 'bg-bg-primary/40 border-border-subtle text-text-secondary/35 line-through cursor-not-allowed'
                             : isSelected
@@ -469,7 +504,19 @@ export function ProductDetailModal({
                               : 'bg-bg-primary/80 border-border-subtle text-text-primary hover:border-[#D8C7B2]/40 active:scale-[0.98]'
                         }`}
                       >
-                        {size}
+                        <span>{size}</span>
+                        {qtyInCartForSize > 0 && (
+                          <span
+                            aria-label={`${qtyInCartForSize} en bolsa`}
+                            className={`absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full border font-display font-extrabold text-[10px] leading-[16px] text-center tabular-nums-data shadow-sm ${
+                              isSelected
+                                ? 'bg-[#141414] text-accent-sand border-accent-sand'
+                                : 'bg-accent-sand text-accent-ink border-[#141414]'
+                            }`}
+                          >
+                            {qtyInCartForSize}
+                          </span>
+                        )}
                       </button>
                     );
                   })}
@@ -553,22 +600,33 @@ export function ProductDetailModal({
 
           <button
             type="button"
-            disabled={!canAdd}
+            disabled={!canAdd && justAddedSize === null}
             onClick={handleAddToCart}
             className="flex-1 h-11 px-5 rounded-full bg-accent-sand text-accent-ink font-display font-extrabold uppercase tracking-wider text-xs sm:text-sm inline-flex items-center justify-center gap-2 hover:opacity-95 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed transition-all duration-200"
           >
-            <ShoppingBag className="w-4 h-4 shrink-0" />
-            <span className="whitespace-nowrap">
-              {isInmediataAtMax
-                ? 'Ya tienes el stock máximo en tu carrito'
-                : isPreorderAtMax
-                  ? `Tope detal alcanzado (máx. ${MAX_RETAIL_ON_DEMAND})`
-                  : !canAdd
-                    ? 'Talla no disponible'
-                    : effectiveModality === 'bajo_pedido'
-                      ? 'APARTAR CON 50%'
-                      : 'Agregar al carrito'}
-            </span>
+            {justAddedSize !== null ? (
+              <>
+                <Check className="w-4 h-4 shrink-0" />
+                <span className="whitespace-nowrap">
+                  Agregado (Talla {justAddedSize})
+                </span>
+              </>
+            ) : (
+              <>
+                <ShoppingBag className="w-4 h-4 shrink-0" />
+                <span className="whitespace-nowrap">
+                  {isInmediataAtMax
+                    ? 'Ya tienes el stock máximo en tu carrito'
+                    : isPreorderAtMax
+                      ? `Tope detal alcanzado (máx. ${MAX_RETAIL_ON_DEMAND})`
+                      : !canAdd
+                        ? 'Talla no disponible'
+                        : effectiveModality === 'bajo_pedido'
+                          ? 'APARTAR CON 50%'
+                          : 'Agregar al carrito'}
+                </span>
+              </>
+            )}
           </button>
         </div>
           </m.div>
