@@ -60,6 +60,7 @@ export function ProductDetailModal({
   const [activeImageIdx, setActiveImageIdx] = useState(0);
   const [selectedSize, setSelectedSize] = useState<SizeKey | null>(null);
   const [quantity, setQuantity] = useState(1);
+  const [preorderOverride, setPreorderOverride] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [justAddedSize, setJustAddedSize] = useState<SizeKey | null>(null);
   const addedTimerRef = useRef<number | null>(null);
@@ -77,12 +78,53 @@ export function ProductDetailModal({
 
   const soldOut = product ? isProductSoldOut(product) : false;
   const scarcityLabel = product ? getScarcityLabel(product) : null;
-  const isPreorderFlow = Boolean(
+  const isBasePreorder = Boolean(
     product && (product.modality === 'bajo_pedido' || soldOut || forcePreorder)
   );
-  const effectiveModality: Modality = isPreorderFlow
-    ? 'bajo_pedido'
-    : 'inmediata';
+
+  const getSizeStock = (size: SizeKey): number => {
+    if (!product || product.modality !== 'inmediata') return 0;
+    return Math.max(0, Number(product.stock_by_size?.[size] ?? 0));
+  };
+
+  const isSizePreorderAllowed = (size: SizeKey): boolean => {
+    if (!product) return false;
+    return product.preorder_sizes?.[size] !== false;
+  };
+
+  const isSizeEnabled = (size: SizeKey): boolean => {
+    if (!product) return false;
+    if (isBasePreorder) {
+      return isSizePreorderAllowed(size);
+    }
+    return getSizeStock(size) > 0 || isSizePreorderAllowed(size);
+  };
+
+  const selectedSizeStock = selectedSize ? getSizeStock(selectedSize) : 0;
+  const selectedSizePreorderAllowed = selectedSize
+    ? isSizePreorderAllowed(selectedSize)
+    : false;
+  const inCartInmediataForSize =
+    product && selectedSize && product.modality === 'inmediata'
+      ? getItemQuantity(product.id, selectedSize, 'inmediata')
+      : 0;
+  const remainingInmediataForSize =
+    product && selectedSize && product.modality === 'inmediata'
+      ? Math.max(0, selectedSizeStock - inCartInmediataForSize)
+      : 0;
+
+  const effectiveModality: Modality = (() => {
+    if (!product) return 'inmediata';
+    if (isBasePreorder) return 'bajo_pedido';
+    if (
+      selectedSize &&
+      selectedSizePreorderAllowed &&
+      (selectedSizeStock === 0 || preorderOverride || remainingInmediataForSize <= 0)
+    ) {
+      return 'bajo_pedido';
+    }
+    return 'inmediata';
+  })();
 
   const images = useMemo(() => {
     if (!product) return [];
@@ -102,12 +144,13 @@ export function ProductDetailModal({
   const productCartLines = useMemo(() => {
     if (!product) return [];
     return items
-      .filter(
-        (item) =>
-          item.productId === product.id && item.modality === effectiveModality
-      )
-      .sort((a, b) => SIZE_KEYS.indexOf(a.size) - SIZE_KEYS.indexOf(b.size));
-  }, [items, product, effectiveModality]);
+      .filter((item) => item.productId === product.id)
+      .sort((a, b) => {
+        const sizeDiff = SIZE_KEYS.indexOf(a.size) - SIZE_KEYS.indexOf(b.size);
+        if (sizeDiff !== 0) return sizeDiff;
+        return a.modality === b.modality ? 0 : a.modality === 'inmediata' ? -1 : 1;
+      });
+  }, [items, product]);
 
   // Efecto al abrir un producto: analítica deduplicada + historial reciente + reset
   useEffect(() => {
@@ -116,6 +159,7 @@ export function ProductDetailModal({
     onRecordView?.(product.id);
     setActiveImageIdx(0);
     setQuantity(1);
+    setPreorderOverride(false);
     setLightboxOpen(false);
     setJustAddedSize(null);
     if (addedTimerRef.current !== null) {
@@ -124,14 +168,17 @@ export function ProductDetailModal({
     }
 
     const firstAvailable = product.enabled_sizes.find((size) => {
-      if (isPreorderFlow) {
+      if (isBasePreorder) {
         return product.preorder_sizes?.[size] !== false;
       }
-      return Number(product.stock_by_size?.[size] ?? 0) > 0;
+      return (
+        Number(product.stock_by_size?.[size] ?? 0) > 0 ||
+        product.preorder_sizes?.[size] !== false
+      );
     });
 
     setSelectedSize(firstAvailable ?? product.enabled_sizes[0] ?? null);
-  }, [product, isPreorderFlow, onRecordView]);
+  }, [product, isBasePreorder, onRecordView]);
 
   // Cierre con Escape (solo si el Lightbox de zoom no está abierto)
   useEffect(() => {
@@ -143,17 +190,9 @@ export function ProductDetailModal({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [product, lightboxOpen, onClose]);
 
-  const isSizeEnabled = (size: SizeKey): boolean => {
-    if (!product) return false;
-    if (effectiveModality === 'bajo_pedido') {
-      return product.preorder_sizes?.[size] !== false;
-    }
-    return Number(product.stock_by_size?.[size] ?? 0) > 0;
-  };
-
   const stockForSelected =
     product && selectedSize && effectiveModality === 'inmediata'
-      ? Math.max(0, Number(product.stock_by_size?.[selectedSize] ?? 0))
+      ? selectedSizeStock
       : null;
 
   const inCartQty =
@@ -197,6 +236,7 @@ export function ProductDetailModal({
     if (!isSizeEnabled(size)) return;
     setSelectedSize(size);
     setQuantity(1);
+    setPreorderOverride(false);
     setJustAddedSize(null);
     if (addedTimerRef.current !== null) {
       window.clearTimeout(addedTimerRef.current);
@@ -498,18 +538,21 @@ export function ProductDetailModal({
                   {product.enabled_sizes.map((size) => {
                     const enabled = isSizeEnabled(size);
                     const isSelected = selectedSize === size;
-                    const qtyInCartForSize = getItemQuantity(
-                      product.id,
-                      size,
-                      effectiveModality
-                    );
+                    const sizeStock = getSizeStock(size);
+                    const isEncargoOnly =
+                      !isBasePreorder &&
+                      sizeStock === 0 &&
+                      isSizePreorderAllowed(size);
+                    const qtyInCartForSize =
+                      getItemQuantity(product.id, size, 'inmediata') +
+                      getItemQuantity(product.id, size, 'bajo_pedido');
                     return (
                       <button
                         key={size}
                         type="button"
                         disabled={!enabled}
                         onClick={() => handleSelectSize(size)}
-                        className={`relative min-w-[52px] min-h-[46px] px-3.5 rounded-xl font-display font-bold text-sm tabular-nums-data border active:scale-95 transition-transform duration-150 ${
+                        className={`relative min-w-[54px] min-h-[46px] px-3.5 py-1 rounded-xl font-display font-bold text-sm tabular-nums-data border flex flex-col items-center justify-center leading-tight active:scale-95 transition-transform duration-150 ${
                           !enabled
                             ? 'bg-bg-primary/40 border-border-subtle text-text-secondary/35 line-through cursor-not-allowed'
                             : isSelected
@@ -518,6 +561,17 @@ export function ProductDetailModal({
                         }`}
                       >
                         <span>{size}</span>
+                        {isEncargoOnly && (
+                          <span
+                            className={`text-[9px] font-medium tracking-wide ${
+                              isSelected
+                                ? 'text-accent-ink/80'
+                                : 'text-accent-sand/90'
+                            }`}
+                          >
+                            Encargo
+                          </span>
+                        )}
                         {qtyInCartForSize > 0 && (
                           <span
                             aria-label={`${qtyInCartForSize} en bolsa`}
@@ -543,7 +597,12 @@ export function ProductDetailModal({
                       </span>
                       <span className="text-accent-sand font-semibold">
                         {productCartLines
-                          .map((line) => `${line.quantity}× Talla ${line.size}`)
+                          .map((line) =>
+                            product.modality === 'inmediata' &&
+                            line.modality === 'bajo_pedido'
+                              ? `${line.quantity}× Talla ${line.size} (Encargo)`
+                              : `${line.quantity}× Talla ${line.size}`
+                          )
                           .join(' · ')}
                       </span>
                     </p>
@@ -564,32 +623,76 @@ export function ProductDetailModal({
                 {effectiveModality === 'inmediata' &&
                   stockForSelected !== null &&
                   stockForSelected > 0 && (
-                    <p className="text-xs text-text-secondary tabular-nums-data">
-                      {stockForSelected <= 3 ? (
-                        <span className="text-accent-sand font-medium">
-                          {stockForSelected === 1
-                            ? 'Última unidad disponible'
-                            : `Últimas ${stockForSelected} disponibles`}
-                        </span>
-                      ) : (
-                        <span>{stockForSelected} unidades disponibles</span>
+                    <div className="space-y-1.5">
+                      <p className="text-xs text-text-secondary tabular-nums-data">
+                        {stockForSelected <= 3 ? (
+                          <span className="text-accent-sand font-medium">
+                            {stockForSelected === 1
+                              ? 'Última unidad disponible'
+                              : `Últimas ${stockForSelected} disponibles`}
+                          </span>
+                        ) : (
+                          <span>{stockForSelected} unidades disponibles</span>
+                        )}
+                        {inCartQty > 0 && (
+                          <span className="text-text-secondary">
+                            {' '}
+                            • Ya tienes {inCartQty} en tu carrito
+                          </span>
+                        )}
+                      </p>
+
+                      {!isBasePreorder && selectedSizePreorderAllowed && (
+                        <p className="text-xs text-text-secondary">
+                          ¿Necesitas más unidades o prefieres encargarla?{' '}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPreorderOverride(true);
+                              setQuantity(1);
+                            }}
+                            className="font-display font-bold text-accent-sand hover:underline active:scale-95 transition-transform duration-150"
+                          >
+                            Pedir Bajo Pedido (50% abono)
+                          </button>
+                        </p>
                       )}
-                      {inCartQty > 0 && (
-                        <span className="text-text-secondary">
-                          {' '}
-                          • Ya tienes {inCartQty} en tu carrito
-                        </span>
-                      )}
-                    </p>
+                    </div>
                   )}
 
                 {effectiveModality === 'bajo_pedido' && (
-                  <div className="space-y-1">
+                  <div className="space-y-1.5">
                     <p className="text-xs text-text-secondary">
                       Se aparta con el{' '}
                       <strong className="text-accent-sand">50% de abono</strong>.
                       El 50% restante se cancela contra entrega.
                     </p>
+
+                    {!isBasePreorder && selectedSizeStock > 0 && (
+                      remainingInmediataForSize > 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPreorderOverride(false);
+                            setQuantity(1);
+                          }}
+                          className="inline-flex items-center text-xs font-display font-bold text-status-inmediata-text hover:underline active:scale-95 transition-transform duration-150"
+                        >
+                          ← Volver a Entrega Inmediata ({remainingInmediataForSize}{' '}
+                          disp.)
+                        </button>
+                      ) : (
+                        <p className="text-[11px] text-text-secondary">
+                          Ya tienes el stock físico disponible en tu bolsa. Puedes
+                          seguir sumando unidades{' '}
+                          <span className="text-accent-sand font-medium">
+                            Bajo Pedido (50% abono)
+                          </span>
+                          .
+                        </p>
+                      )
+                    )}
+
                     {isPreorderAtMax && (
                       <p className="text-[11px] text-accent-sand">
                         Límite detal alcanzado ({MAX_RETAIL_ON_DEMAND} prendas
