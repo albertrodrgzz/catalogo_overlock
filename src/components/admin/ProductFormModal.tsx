@@ -18,6 +18,7 @@ import {
   type FormEvent,
 } from 'react';
 import { generateSku } from '../../services/catalogService';
+import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import {
   formatFileBytes,
   imageStorage,
@@ -94,6 +95,8 @@ export function ProductFormModal({
   const [nameFocused, setNameFocused] = useState(false);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
 
+  useBodyScrollLock(isOpen);
+
   useEffect(() => {
     if (!isOpen) return;
     setErrorMsg(null);
@@ -143,10 +146,15 @@ export function ProductFormModal({
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !saving) onClose();
+      if (e.key === 'Escape' && !saving) {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown, { capture: true });
+    return () =>
+      window.removeEventListener('keydown', handleKeyDown, { capture: true });
   }, [isOpen, saving, onClose]);
 
   const otherProducts = useMemo(
@@ -372,14 +380,14 @@ export function ProductFormModal({
       role="dialog"
       aria-modal="true"
       aria-label={editingProduct ? 'Editar producto' : 'Nuevo producto'}
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/85 backdrop-blur-sm sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/85 backdrop-blur-sm sm:p-4 overscroll-none touch-none"
       onClick={() => {
         if (!saving) onClose();
       }}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full h-[94dvh] sm:h-auto sm:max-h-[92vh] sm:max-w-2xl bg-bg-primary border border-border-subtle rounded-t-2xl sm:rounded-2xl flex flex-col overflow-hidden shadow-2xl"
+        className="w-full h-[94dvh] sm:h-auto sm:max-h-[92dvh] sm:max-w-2xl bg-bg-primary border border-border-subtle rounded-t-2xl sm:rounded-2xl flex flex-col overflow-hidden shadow-2xl touch-auto"
       >
         {/* Header */}
         <div className="shrink-0 h-14 px-4 sm:px-6 border-b border-border-subtle flex items-center justify-between">
@@ -400,7 +408,8 @@ export function ProductFormModal({
         {/* Form Body */}
         <form
           onSubmit={handleSubmit}
-          className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-5"
+          className="flex-1 overflow-y-auto overscroll-contain px-4 sm:px-6 py-4 space-y-5"
+          style={{ WebkitOverflowScrolling: 'touch' }}
         >
           {/* Nombre + Colección */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -706,7 +715,7 @@ export function ProductFormModal({
                               [sz]: Math.max(0, Number(e.target.value || 0)),
                             }))
                           }
-                          className="w-full h-9 px-2.5 rounded-xl bg-bg-primary border border-border-subtle text-sm text-text-primary tabular-nums-data focus:outline-none focus:border-accent-sand/60"
+                          className="w-full min-h-[40px] px-2.5 rounded-xl bg-bg-primary border border-border-subtle text-base sm:text-sm text-text-primary tabular-nums-data focus:outline-none focus:border-accent-sand/60"
                         />
                       </div>
                     ))}

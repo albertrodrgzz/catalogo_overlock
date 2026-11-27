@@ -9,11 +9,8 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import {
-  getCartLineId,
-  MAX_RETAIL_ON_DEMAND,
-  useCart,
-} from '../../context/CartContext';
+import { getCartLineId, MAX_RETAIL_ON_DEMAND, useCart } from '../../context/CartContext';
+import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import { trackWhatsappCheckout } from '../../services/analyticsService';
 import {
   DELIVERY_METHODS,
@@ -170,13 +167,20 @@ export function CartDrawer({ storeConfig }: CartDrawerProps) {
   const [paymentMethod, setPaymentMethod] =
     useState<PaymentMethod>('Pago Móvil BCV');
 
+  useBodyScrollLock(isCartOpen);
+
   useEffect(() => {
     if (!isCartOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closeCart();
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        closeCart();
+      }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown, { capture: true });
+    return () =>
+      window.removeEventListener('keydown', handleKeyDown, { capture: true });
   }, [isCartOpen, closeCart]);
 
   const handleCheckout = () => {
@@ -212,7 +216,7 @@ export function CartDrawer({ storeConfig }: CartDrawerProps) {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2, ease: IOS_EASE }}
-          className="fixed inset-0 z-50 flex justify-end items-end sm:items-stretch bg-black/80 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex justify-end items-end sm:items-stretch bg-black/80 backdrop-blur-sm overscroll-none touch-none"
           onClick={closeCart}
         >
           <m.aside
@@ -222,7 +226,7 @@ export function CartDrawer({ storeConfig }: CartDrawerProps) {
             exit={{ opacity: 0, x: 48 }}
             transition={{ duration: 0.24, ease: IOS_EASE }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full sm:max-w-md h-[92dvh] sm:h-full bg-[#141414]/95 backdrop-blur-md border-t sm:border-t-0 sm:border-l border-[#262626]/90 rounded-t-2xl sm:rounded-none sm:rounded-l-2xl flex flex-col overflow-hidden shadow-2xl"
+            className="w-full sm:max-w-md h-[92dvh] sm:h-[100dvh] bg-[#141414]/95 backdrop-blur-md border-t sm:border-t-0 sm:border-l border-[#262626]/90 rounded-t-2xl sm:rounded-none sm:rounded-l-2xl flex flex-col overflow-hidden shadow-2xl touch-auto"
           >
         {/* Header del Drawer */}
         <div className="shrink-0 h-14 px-4 border-b border-border-subtle flex items-center justify-between gap-2 bg-bg-primary">
@@ -260,7 +264,10 @@ export function CartDrawer({ storeConfig }: CartDrawerProps) {
         </div>
 
         {/* Contenido scrollable */}
-        <div className="flex-1 overflow-y-auto px-4 py-4 space-y-5">
+        <div
+          className="flex-1 overflow-y-auto overscroll-contain px-4 py-4 space-y-5"
+          style={{ WebkitOverflowScrolling: 'touch' }}
+        >
           {items.length === 0 ? (
             <div className="py-16 text-center space-y-3">
               <ShoppingBag className="w-9 h-9 text-text-secondary/50 mx-auto" />

@@ -9,6 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import {
   createCollection,
   deleteCollection,
@@ -50,6 +51,26 @@ export function AdminCollectionsPage() {
 
   // Prevención al eliminar
   const [deleteTarget, setDeleteTarget] = useState<Collection | null>(null);
+
+  useBodyScrollLock(modalOpen || Boolean(deleteTarget));
+
+  useEffect(() => {
+    if (!modalOpen && !deleteTarget) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (deleteTarget) {
+          setDeleteTarget(null);
+        } else if (modalOpen && !saving) {
+          setModalOpen(false);
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown, { capture: true });
+    return () =>
+      window.removeEventListener('keydown', handleKeyDown, { capture: true });
+  }, [modalOpen, deleteTarget, saving]);
 
   useEffect(() => {
     let cancelled = false;
@@ -413,14 +434,14 @@ export function AdminCollectionsPage() {
           aria-label={
             editingCollection ? 'Editar colección' : 'Nueva colección'
           }
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm sm:p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm sm:p-4 overscroll-none touch-none"
           onClick={() => {
             if (!saving) setModalOpen(false);
           }}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full sm:max-w-md bg-bg-primary border border-border-subtle rounded-t-2xl sm:rounded-2xl overflow-hidden shadow-2xl"
+            className="w-full sm:max-w-md max-h-[92dvh] flex flex-col bg-bg-primary border border-border-subtle rounded-t-2xl sm:rounded-2xl overflow-hidden shadow-2xl touch-auto"
           >
             <div className="h-14 px-5 border-b border-border-subtle flex items-center justify-between">
               <h2 className="font-display font-extrabold text-base uppercase tracking-tight text-text-primary">
@@ -556,12 +577,12 @@ export function AdminCollectionsPage() {
           role="dialog"
           aria-modal="true"
           aria-label="Confirmar acción sobre colección"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overscroll-none touch-none"
           onClick={() => setDeleteTarget(null)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm bg-bg-primary border border-border-subtle rounded-2xl p-5 space-y-4 shadow-2xl"
+            className="w-full max-w-sm bg-bg-primary border border-border-subtle rounded-2xl p-5 space-y-4 shadow-2xl touch-auto"
           >
             {(productCountMap.get(deleteTarget.id) ?? 0) > 0 ? (
               <>

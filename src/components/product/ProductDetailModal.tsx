@@ -9,7 +9,8 @@ import {
   ShoppingBag,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type TouchEvent } from 'react';
-import { MAX_RETAIL_ON_DEMAND, useCart } from '../../context/CartContext';
+import { useCart, MAX_RETAIL_ON_DEMAND } from '../../context/CartContext';
+import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import { trackAddToCart, trackProductView } from '../../services/analyticsService';
 import { isProductSoldOut } from '../../services/catalogService';
 import type {
@@ -58,6 +59,8 @@ export function ProductDetailModal({
   const [quantity, setQuantity] = useState(1);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const touchStartX = useRef<number | null>(null);
+
+  useBodyScrollLock(Boolean(product));
 
   const soldOut = product ? isProductSoldOut(product) : false;
   const scarcityLabel = product ? getScarcityLabel(product) : null;
@@ -246,7 +249,7 @@ export function ProductDetailModal({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2, ease: IOS_EASE }}
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/85 backdrop-blur-sm sm:p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/85 backdrop-blur-sm sm:p-4 overscroll-none touch-none"
           onClick={onClose}
         >
           <m.div
@@ -256,7 +259,7 @@ export function ProductDetailModal({
             exit={{ opacity: 0, y: '100%' }}
             transition={{ duration: 0.28, ease: IOS_EASE }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full h-full sm:h-auto sm:max-h-[92vh] sm:max-w-4xl bg-[#141414]/95 backdrop-blur-md sm:border sm:border-[#262626]/90 sm:rounded-2xl flex flex-col overflow-hidden shadow-2xl"
+            className="w-full h-[100dvh] sm:h-auto sm:max-h-[92dvh] sm:max-w-4xl bg-[#141414]/95 backdrop-blur-md sm:border sm:border-[#262626]/90 sm:rounded-2xl flex flex-col overflow-hidden shadow-2xl touch-auto"
           >
         {/* Barra superior de navegación */}
         <div className="shrink-0 h-14 px-3.5 sm:px-5 border-b border-border-subtle bg-bg-primary/70 flex items-center justify-between gap-2">
@@ -304,7 +307,10 @@ export function ProductDetailModal({
         </div>
 
         {/* Contenido scrollable */}
-        <div className="flex-1 overflow-y-auto px-3.5 sm:px-6 py-4 sm:py-6">
+        <div
+          className="flex-1 overflow-y-auto overscroll-contain px-3.5 sm:px-6 py-4 sm:py-6"
+          style={{ WebkitOverflowScrolling: 'touch' }}
+        >
           <div className="grid grid-cols-1 md:grid-cols-12 gap-5 sm:gap-7 items-start">
             {/* Galería (con miniaturas laterales verticales cuando hay 2-3 fotos) */}
             <div className="md:col-span-6 flex gap-2.5 sm:gap-3">

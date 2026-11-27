@@ -8,6 +8,7 @@ import {
   type MouseEvent,
   type TouchEvent,
 } from 'react';
+import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import { IOS_EASE } from '../../utils/motion';
 
 interface ImageZoomLightboxProps {
@@ -39,6 +40,8 @@ export function ImageZoomLightbox({
   const [translate, setTranslate] = useState({ x: 0, y: 0 });
   const [showHint, setShowHint] = useState(true);
   const [isDragging, setIsDragging] = useState(false);
+
+  useBodyScrollLock(isOpen && images.length > 0);
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const lastTapRef = useRef<{ time: number; x: number; y: number } | null>(null);
@@ -74,7 +77,9 @@ export function ImageZoomLightbox({
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        e.preventDefault();
         e.stopPropagation();
+        e.stopImmediatePropagation();
         onClose();
       } else if (e.key === 'ArrowRight' && images.length > 1) {
         resetZoom();
@@ -282,7 +287,7 @@ export function ImageZoomLightbox({
           animate={{ opacity: 1, scale: 1 }}
           exit={{ opacity: 0, scale: 0.98 }}
           transition={{ duration: 0.2, ease: IOS_EASE }}
-          className="fixed inset-0 z-[60] bg-[#0A0A0A]/98 backdrop-blur-xl flex flex-col select-none"
+          className="fixed inset-0 z-[60] bg-[#0A0A0A]/98 backdrop-blur-xl flex flex-col select-none overscroll-none touch-none"
         >
       {/* Barra superior */}
       <div className="shrink-0 h-14 px-4 flex items-center justify-between gap-3 z-10">

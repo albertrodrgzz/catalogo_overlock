@@ -345,7 +345,7 @@ export function AdminConfigPage() {
                       onChange={(e) =>
                         handleSizeMeasureChange(sz, 'width_cm', e.target.value)
                       }
-                      className="w-24 h-9 px-2.5 rounded-xl bg-bg-surface border border-border-subtle text-sm text-text-primary tabular-nums-data focus:outline-none focus:border-accent-sand/60"
+                      className="w-24 min-h-[40px] px-2.5 rounded-xl bg-bg-surface border border-border-subtle text-base sm:text-sm text-text-primary tabular-nums-data focus:outline-none focus:border-accent-sand/60"
                     />
                   </td>
                   <td className="py-2 px-4">
@@ -359,7 +359,7 @@ export function AdminConfigPage() {
                       onChange={(e) =>
                         handleSizeMeasureChange(sz, 'length_cm', e.target.value)
                       }
-                      className="w-24 h-9 px-2.5 rounded-xl bg-bg-surface border border-border-subtle text-sm text-text-primary tabular-nums-data focus:outline-none focus:border-accent-sand/60"
+                      className="w-24 min-h-[40px] px-2.5 rounded-xl bg-bg-surface border border-border-subtle text-base sm:text-sm text-text-primary tabular-nums-data focus:outline-none focus:border-accent-sand/60"
                     />
                   </td>
                 </tr>

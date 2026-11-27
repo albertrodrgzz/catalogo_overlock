@@ -1,6 +1,7 @@
 import { AnimatePresence, m } from 'framer-motion';
 import { Ruler, X } from 'lucide-react';
 import { useEffect } from 'react';
+import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import { SIZE_KEYS, type SizeGuide } from '../../types';
 import { IOS_EASE } from '../../utils/motion';
 import { QualityEducationRow } from './QualityEducationRow';
@@ -23,13 +24,21 @@ export function SizeGuideModal({
   onClose,
   sizeGuide,
 }: SizeGuideModalProps) {
+  useBodyScrollLock(isOpen);
+
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        onClose();
+      }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown, { capture: true });
+    return () =>
+      window.removeEventListener('keydown', handleKeyDown, { capture: true });
   }, [isOpen, onClose]);
 
   const guide = sizeGuide ?? DEFAULT_SIZE_GUIDE;
@@ -46,7 +55,7 @@ export function SizeGuideModal({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2, ease: IOS_EASE }}
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm p-0 sm:p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm p-0 sm:p-4 overscroll-none touch-none"
           onClick={onClose}
         >
           <m.div
@@ -56,9 +65,9 @@ export function SizeGuideModal({
             exit={{ opacity: 0, y: '100%' }}
             transition={{ duration: 0.26, ease: IOS_EASE }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full sm:max-w-lg max-h-[90vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-[#141414]/95 backdrop-blur-md border border-[#262626]/90 p-5 space-y-5 shadow-2xl"
+            className="w-full sm:max-w-lg max-h-[90dvh] flex flex-col overflow-hidden rounded-t-2xl sm:rounded-2xl bg-[#141414]/95 backdrop-blur-md border border-[#262626]/90 shadow-2xl touch-auto"
           >
-        <div className="flex items-center justify-between gap-3 border-b border-border-subtle pb-3">
+        <div className="shrink-0 flex items-center justify-between gap-3 border-b border-border-subtle px-5 py-4">
           <div className="flex items-center gap-2">
             <Ruler className="w-4 h-4 text-accent-sand" />
             <h2 className="font-display font-extrabold text-base uppercase tracking-tight text-text-primary">
@@ -69,11 +78,16 @@ export function SizeGuideModal({
             type="button"
             onClick={onClose}
             aria-label="Cerrar guía de tallas"
-            className="p-2 rounded-xl bg-bg-primary border border-border-subtle text-text-secondary hover:text-text-primary hover:border-[#D8C7B2]/40 transition-all duration-200 active:scale-[0.98]"
+            className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl bg-bg-primary border border-border-subtle text-text-secondary hover:text-text-primary hover:border-[#D8C7B2]/40 transition-all duration-200 active:scale-[0.98]"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
+
+        <div
+          className="flex-1 overflow-y-auto overscroll-contain p-5 space-y-5"
+          style={{ WebkitOverflowScrolling: 'touch' }}
+        >
 
         <QualityEducationRow />
 
@@ -127,6 +141,7 @@ export function SizeGuideModal({
             <strong className="text-text-primary">largo</strong> desde la costura
             del hombro junto al cuello hasta el ruedo inferior.
           </p>
+        </div>
         </div>
           </m.div>
         </m.div>
