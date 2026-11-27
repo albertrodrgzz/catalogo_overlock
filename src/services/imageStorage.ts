@@ -1,4 +1,5 @@
 import imageCompression from 'browser-image-compression';
+import { isMockMode, supabase } from '../lib/supabase';
 
 export interface ImageUploadProgress {
   stage: 'compressing' | 'uploading' | 'done';
@@ -9,7 +10,7 @@ export interface ImageUploadProgress {
 
 /**
  * Interfaz agnóstica de almacenamiento de imágenes para OVERLOCK.
- * Permite migrar entre proveedores (Cloudinary -> Cloudflare R2) sin alterar
+ * Permite migrar entre proveedores (Supabase Storage -> Cloudflare R2) sin alterar
  * ningún componente de UI ni el panel /admin.
  */
 export interface ImageStorageProvider {
@@ -19,6 +20,8 @@ export interface ImageStorageProvider {
   ): Promise<string>;
   deleteImage?(url: string): Promise<void>;
 }
+
+const PRODUCT_BUCKET = 'products';
 
 const COMPRESSION_OPTIONS = {
   maxSizeMB: 0.12, // Estricto: < 120 KB según SRS 2.2 y 5
@@ -54,24 +57,26 @@ function fileToDataUrl(file: File): Promise<string> {
   });
 }
 
+function extractBucketPath(url: string): string | null {
+  const marker = `/storage/v1/object/public/${PRODUCT_BUCKET}/`;
+  const idx = url.indexOf(marker);
+  if (idx === -1) return null;
+  const rawPath = url.slice(idx + marker.length).split('?')[0];
+  return rawPath ? decodeURIComponent(rawPath) : null;
+}
+
 /**
- * Proveedor Fase 1: Cloudinary mediante Unsigned Upload Preset.
+ * Proveedor principal: Supabase Storage (bucket público `products`).
  */
-class CloudinaryStorageProvider implements ImageStorageProvider {
-  private cloudName: string;
-  private uploadPreset: string;
-  private folder: string;
-
-  constructor(cloudName: string, uploadPreset: string, folder: string) {
-    this.cloudName = cloudName;
-    this.uploadPreset = uploadPreset;
-    this.folder = folder;
-  }
-
+class SupabaseStorageProvider implements ImageStorageProvider {
   async uploadImage(
     file: File,
     onProgress?: (progress: ImageUploadProgress) => void
   ): Promise<string> {
+    if (!supabase) {
+      throw new Error('Cliente de Supabase no inicializado.');
+    }
+
     const originalBytes = file.size;
     onProgress?.({ stage: 'compressing', percent: 25, originalBytes });
 
@@ -83,31 +88,27 @@ class CloudinaryStorageProvider implements ImageStorageProvider {
       compressedBytes: webpFile.size,
     });
 
-    const formData = new FormData();
-    formData.append('file', webpFile);
-    formData.append('upload_preset', this.uploadPreset);
-    if (this.folder) {
-      formData.append('folder', this.folder);
+    const randomPart = Math.random().toString(36).slice(2, 8);
+    const filePath = `${Date.now()}-${randomPart}.webp`;
+
+    const { data, error } = await supabase.storage
+      .from(PRODUCT_BUCKET)
+      .upload(filePath, webpFile, {
+        contentType: 'image/webp',
+        cacheControl: '31536000',
+        upsert: false,
+      });
+
+    if (error) {
+      throw new Error(`Error subiendo imagen a Supabase Storage: ${error.message}`);
     }
 
-    const response = await fetch(
-      `https://api.cloudinary.com/v1_1/${this.cloudName}/image/upload`,
-      {
-        method: 'POST',
-        body: formData,
-      }
-    );
+    const { data: publicData } = supabase.storage
+      .from(PRODUCT_BUCKET)
+      .getPublicUrl(data.path);
 
-    if (!response.ok) {
-      const errorText = await response.text().catch(() => '');
-      throw new Error(
-        `Error subiendo imagen a Cloudinary (${response.status}): ${errorText}`
-      );
-    }
-
-    const payload = (await response.json()) as { secure_url?: string };
-    if (!payload.secure_url) {
-      throw new Error('Cloudinary no retornó una URL segura.');
+    if (!publicData?.publicUrl) {
+      throw new Error('Supabase Storage no retornó una URL pública.');
     }
 
     onProgress?.({
@@ -117,17 +118,20 @@ class CloudinaryStorageProvider implements ImageStorageProvider {
       compressedBytes: webpFile.size,
     });
 
-    return payload.secure_url;
+    return publicData.publicUrl;
   }
 
-  async deleteImage(_url: string): Promise<void> {
-    // La eliminación directa con unsigned preset no se expone en cliente por seguridad.
-    // Se gestionará vía endpoint firmado al migrar a Cloudflare R2 o mediante Admin API.
+  async deleteImage(url: string): Promise<void> {
+    if (!supabase) return;
+    const relativePath = extractBucketPath(url);
+    if (!relativePath) return;
+
+    await supabase.storage.from(PRODUCT_BUCKET).remove([relativePath]);
   }
 }
 
 /**
- * Proveedor local para Modo Preview cuando no hay credenciales de Cloudinary.
+ * Proveedor local para Modo Preview cuando `isMockMode` está activo.
  * Comprime igualmente a WebP y convierte a DataURL para persistir en localStorage.
  */
 class LocalMockStorageProvider implements ImageStorageProvider {
@@ -183,25 +187,11 @@ class LocalMockStorageProvider implements ImageStorageProvider {
  */
 
 function createImageStorageProvider(): ImageStorageProvider {
-  const cloudName =
-    (import.meta.env.VITE_CLOUDINARY_CLOUD_NAME as string | undefined)?.trim() ?? '';
-  const uploadPreset =
-    (import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET as string | undefined)?.trim() ?? '';
-  const folder =
-    (import.meta.env.VITE_CLOUDINARY_FOLDER as string | undefined)?.trim() ??
-    'overlock/products';
-
-  const hasCloudinary =
-    Boolean(cloudName) &&
-    Boolean(uploadPreset) &&
-    !cloudName.includes('tu-cloud-name') &&
-    uploadPreset !== 'overlock_unsigned_webp';
-
-  if (hasCloudinary) {
-    return new CloudinaryStorageProvider(cloudName, uploadPreset, folder);
+  if (isMockMode || !supabase) {
+    return new LocalMockStorageProvider();
   }
 
-  return new LocalMockStorageProvider();
+  return new SupabaseStorageProvider();
 }
 
 export const imageStorage: ImageStorageProvider = createImageStorageProvider();

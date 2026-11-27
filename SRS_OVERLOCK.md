@@ -46,7 +46,7 @@ OVERLOCK Web Catalog reemplaza el flujo manual de envío de capturas de pantalla
 flowchart LR
     Cliente["Cliente Movil (IG / WhatsApp)"] -->|"HTTPS / CDN"| Pages["Cloudflare Pages / Vercel (React + Vite + Tailwind)"]
     Admin["Administrador (/admin)"] -->|"Compresion WebP (<120KB)"| ImgSvc["imageStorage.ts"]
-    ImgSvc -->|"Fase 1: Unsigned/Signed Upload"| Cloudinary["Cloudinary (Plan Gratis)"]
+    ImgSvc -->|"Fase 1: Bucket publico products"| SupaStorage["Supabase Storage (Plan Gratis)"]
     ImgSvc -.->|"Fase 2 (Migracion futura)"| R2["Cloudflare R2 + Pages Function"]
     Pages -->|"Lectura catalogo + Envio metricas"| Supabase["Supabase (PostgreSQL + RLS)"]
     Admin -->|"Auth + CRUD"| Supabase
@@ -57,7 +57,7 @@ flowchart LR
 * **Frontend:** React + Vite + Tailwind CSS (bundle liviano, renderizado rápido, control exacto de la estética Dark Editorial).
 * **Alojamiento & CDN:** Cloudflare Pages (ancho de banda gratuito ilimitado) o Vercel (plan Hobby).
 * **Almacenamiento de Imágenes:**
-  * **Fase 1 (Actual):** **Cloudinary** (plan gratuito, sin tarjeta de crédito) mediante *upload preset*.
+  * **Fase 1 (Actual):** **Supabase Storage** (bucket público `products`, plan gratuito).
   * **Abstracción obligatoria:** Servicio `src/services/imageStorage.ts` que encapsula la carga/eliminación para migrar a **Cloudflare R2** en una fase posterior (mediante *Cloudflare Pages Function* para firmas prefirmadas) sin reescribir componentes de UI.
   * **Compresión en cliente:** `browser-image-compression` ejecutada en el navegador dentro de `/admin` para convertir toda foto a formato **WebP (< 120 KB)** antes de subirla.
 * **Base de Datos y Autenticación:** **Supabase** (PostgreSQL + Auth + Row Level Security).
@@ -165,7 +165,7 @@ flowchart LR
 3. **Gestor de Productos (CRUD Express):**
    * **Formulario Crear/Editar:** Nombre, SKU, Colección, Precio `$ BCV`, Modalidad (`inmediata` / `bajo_pedido`), Tallas activas (`S`, `M`, `L`, `XL` — por defecto `M` y `L`), Control de inventario según modalidad (numérico por talla en `inmediata`, booleano por talla en `bajo_pedido`), Visibilidad (`is_active`) y Subida de 1 a 3 fotos.
    * **Autogeneración de SKU:** Botón de generación automática con formato `[PREFIJO_COLECCION]-[3_LETRAS_NOMBRE]-[CORRELATIVO]` (ej. `F1-FER-01`, `MLB-PIR-02`), manteniendo el campo siempre editable manualmente.
-   * **Compresión y subida:** Al seleccionar imágenes, `browser-image-compression` las convierte a WebP (< 120 KB) en el navegador y las sube mediante `imageStorage.ts` (Cloudinary).
+   * **Compresión y subida:** Al seleccionar imágenes, `browser-image-compression` las convierte a WebP (< 120 KB) en el navegador y las sube mediante `imageStorage.ts` (Supabase Storage).
    * **Controles rápidos en listado (sin abrir modal de edición):** Switches táctiles optimizados para móvil que permiten activar/desactivar visibilidad (`is_active`), cambiar modalidad o ajustar rápidamente el stock/disponibilidad de cada talla (`-`/`+` o switch) inmediatamente después de cerrar una venta por WhatsApp.
 4. **Gestor de Colecciones:**
    * Crear, renombrar, definir `sku_prefix`, reordenar (`display_order`) y activar/ocultar (`is_active`).
@@ -184,7 +184,7 @@ flowchart LR
 | **Rendimiento 4G** | Imágenes servidas estrictamente en WebP (< 120 KB) vía CDN. `loading="lazy"` en cuadrícula y dimensiones fijas para mantener `CLS = 0`. |
 | **Fluidez de Interfaz** | Filtrado y búsqueda ejecutados en memoria del cliente tras una consulta inicial ligera a Supabase; *skeleton loaders* en carga inicial. |
 | **Seguridad y Datos** | Row Level Security (RLS) activado en todas las tablas de Supabase. Solo lectura pública en catálogo/configuración activa; escritura de catálogo exclusiva para usuario autenticado; métricas `INSERT` público y `SELECT` exclusivo para administrador. |
-| **Mantenibilidad** | Capa de almacenamiento de imágenes desacoplada en `src/services/imageStorage.ts` para futura migración Cloudinary → Cloudflare R2 sin afectar componentes. |
+| **Mantenibilidad** | Capa de almacenamiento de imágenes desacoplada en `src/services/imageStorage.ts` para futura migración Supabase Storage → Cloudflare R2 sin afectar componentes. |
 | **Compatibilidad** | Diseño responsivo *mobile-first* optimizado para navegadores embebidos (In-App Browser de Instagram/WhatsApp en Android e iOS) y navegadores de escritorio modernos. |
 
 ---
@@ -297,7 +297,7 @@ Hola OVERLOCK, quiero realizar el siguiente pedido:
 
 1. **Inicialización del proyecto:** React + Vite + Tailwind CSS + TypeScript, configuración Dark Editorial (`#0A0A0A`, `#121212`, `#D8C7B2`), `manifest.json` básico y meta tags Open Graph.
 2. **Capa de datos y SQL:** Script `supabase/schema.sql` (tablas, índices, triggers `updated_at`, RLS) y `supabase/seed.sql` (colecciones, productos de prueba en ambas modalidades y `store_config` inicial), más `.env.example`.
-3. **Servicios core:** Cliente Supabase, `src/services/imageStorage.ts` (Cloudinary + compresión WebP) y servicio silencioso de métricas con deduplicación en `sessionStorage`.
+3. **Servicios core:** Cliente Supabase, `src/services/imageStorage.ts` (Supabase Storage + compresión WebP) y servicio silencioso de métricas con deduplicación en `sessionStorage`.
 4. **Storefront Público:** Header, Announcement Bar de campaña, tabs de modalidad, filtros, cuadrícula con reordenamiento de agotados al final, modal de detalle con galería *swipe*, educación de calidad y guía de tallas dinámica.
 5. **Carrito y WhatsApp:** Contexto/store persistente en `localStorage`, drawer con desglose 100%/50%, validación de stock físico y generador de enlace `wa.me`.
 6. **Panel `/admin`:** Login protegido, dashboard con KPIs y Top 5 por talla, CRUD express con controles táctiles rápidos en lista, generador de SKU, gestor de colecciones y configuración global.

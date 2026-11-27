@@ -1,6 +1,6 @@
 # Guía de Despliegue — OVERLOCK Web Catalog ($0/mes)
 
-Esta guía resume los 4 pasos para llevar **OVERLOCK** a producción con costo operativo **$0/mes** usando Supabase, Cloudinary, Cloudflare Pages (o Vercel) y cron-job.org.
+Esta guía resume los 4 pasos para llevar **OVERLOCK** a producción con costo operativo **$0/mes** usando Supabase (PostgreSQL + Auth + Storage), Cloudflare Pages (o Vercel) y cron-job.org.
 
 ---
 
@@ -13,16 +13,14 @@ Esta guía resume los 4 pasos para llevar **OVERLOCK** a producción con costo o
 
 ---
 
-## 2. Almacenamiento de Imágenes (Cloudinary Unsigned Preset)
+## 2. Almacenamiento de Imágenes (Supabase Storage)
 
-1. Crea o abre tu cuenta gratuita en [cloudinary.com](https://cloudinary.com) y copia tu **Cloud Name** desde el Dashboard.
-2. Ve a **Settings (engrane) → Upload → Upload presets → Add upload preset**.
-3. Configura:
-   - **Upload preset name:** `overlock_unsigned_webp`
-   - **Signing Mode:** `Unsigned`
-   - **Folder:** `overlock_catalog`
-   - **Allowed formats:** `webp` (el cliente comprime automáticamente a WebP `< 120 KB` antes de subir).
-4. Guarda el preset.
+1. En tu proyecto de Supabase, ve a **Storage → New bucket**.
+2. Crea el bucket con el nombre exacto **`products`** y marca la casilla **Public bucket** (`ON`).
+3. En **Storage → Policies** (para el bucket `products`), asegúrate de permitir:
+   - **Lectura pública (`SELECT`)** para `anon` y `authenticated`.
+   - **Subida, actualización y borrado (`INSERT`, `UPDATE`, `DELETE`)** únicamente para `authenticated`.
+4. Desde `/admin/productos`, todas las fotos se comprimen automáticamente en el navegador a **WebP (`< 120 KB`)** antes de subirse al bucket `products`.
 
 ---
 
@@ -38,9 +36,6 @@ Carga estas variables de entorno exactas en el panel de tu hosting:
 ```env
 VITE_SUPABASE_URL=https://tu-proyecto.supabase.co
 VITE_SUPABASE_ANON_KEY=tu-anon-key-de-supabase
-VITE_CLOUDINARY_CLOUD_NAME=tu-cloud-name
-VITE_CLOUDINARY_UPLOAD_PRESET=overlock_unsigned_webp
-VITE_CLOUDINARY_FOLDER=overlock_catalog
 ```
 
 ---
