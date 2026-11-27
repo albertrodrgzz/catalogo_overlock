@@ -369,7 +369,7 @@ export function ProductDetailModal({
                 <div className="flex flex-wrap items-center gap-2">
                   {soldOut ? (
                     <span className="px-2 py-0.5 rounded-md bg-status-agotado-bg border border-status-agotado/50 text-status-agotado-text font-display font-bold uppercase tracking-wider text-[10px]">
-                      Agotado — Pedir Bajo Pedido
+                      Agotado — Disponible por encargo
                     </span>
                   ) : effectiveModality === 'inmediata' ? (
                     <span className="px-2 py-0.5 rounded-md bg-status-inmediata-bg border border-status-inmediata/40 text-status-inmediata-text font-display font-bold uppercase tracking-wider text-[10px]">
@@ -519,11 +519,11 @@ export function ProductDetailModal({
             className="flex-1 h-11 px-5 rounded-full bg-accent-sand text-accent-ink font-display font-extrabold uppercase tracking-wider text-xs sm:text-sm inline-flex items-center justify-center gap-2 hover:opacity-95 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed transition-all duration-200"
           >
             <ShoppingBag className="w-4 h-4 shrink-0" />
-            <span>
+            <span className="whitespace-nowrap">
               {!canAdd
                 ? 'Límite en carrito alcanzado'
                 : effectiveModality === 'bajo_pedido'
-                  ? 'Pedir Bajo Pedido (50%)'
+                  ? 'APARTAR CON 50%'
                   : 'Agregar al carrito'}
             </span>
           </button>

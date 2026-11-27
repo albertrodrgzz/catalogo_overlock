@@ -142,9 +142,9 @@ export function ProductCard({
               e.stopPropagation();
               onSelectProduct(product, true);
             }}
-            className="mt-1.5 w-full min-h-[36px] px-2.5 py-1.5 rounded-xl bg-bg-elevated border border-accent-sand/40 text-accent-sand hover:bg-accent-sand hover:text-accent-ink hover:border-accent-sand font-display font-bold uppercase tracking-wider text-[10px] sm:text-[11px] transition-all duration-200 active:scale-[0.98]"
+            className="mt-1.5 w-full min-h-[36px] px-2 py-1.5 rounded-xl bg-bg-elevated border border-accent-sand/40 text-accent-sand hover:bg-accent-sand hover:text-accent-ink hover:border-accent-sand font-display font-bold uppercase tracking-wider text-[10px] sm:text-[11px] whitespace-nowrap transition-all duration-200 active:scale-[0.98]"
           >
-            Pedir Bajo Pedido
+            APARTAR CON 50%
           </button>
         )}
       </div>
