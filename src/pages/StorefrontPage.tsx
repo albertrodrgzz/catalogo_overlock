@@ -110,6 +110,30 @@ export function StorefrontPage() {
     };
   }, [loadCatalog]);
 
+  const campaignCollectionIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const col of collections) {
+      const hasCampaignFlag =
+        (col as Collection & { is_campaign?: boolean }).is_campaign === true;
+      if (hasCampaignFlag) {
+        ids.add(col.id);
+      }
+    }
+    if (storeConfig?.campaign_mode && storeConfig.featured_collection_id) {
+      ids.add(storeConfig.featured_collection_id);
+    }
+    return ids;
+  }, [collections, storeConfig]);
+
+  const orderedCollections = useMemo(() => {
+    return [...collections].sort((a, b) => {
+      const aCamp = campaignCollectionIds.has(a.id) ? 0 : 1;
+      const bCamp = campaignCollectionIds.has(b.id) ? 0 : 1;
+      if (aCamp !== bCamp) return aCamp - bCamp;
+      return a.display_order - b.display_order;
+    });
+  }, [collections, campaignCollectionIds]);
+
   const modalityProducts = useMemo(
     () => products.filter((p) => p.modality === activeModality),
     [products, activeModality]
@@ -142,7 +166,7 @@ export function StorefrontPage() {
 
   const filteredProducts = useMemo(() => {
     const q = debouncedSearchQuery.trim().toLowerCase();
-    return modalityProducts.filter((product) => {
+    const filtered = modalityProducts.filter((product) => {
       if (
         selectedCollectionId !== 'all' &&
         product.collection_id !== selectedCollectionId
@@ -162,7 +186,27 @@ export function StorefrontPage() {
 
       return true;
     });
-  }, [modalityProducts, selectedCollectionId, selectedSize, debouncedSearchQuery]);
+
+    return [...filtered].sort((a, b) => {
+      const aCamp = campaignCollectionIds.has(a.collection_id) ? 0 : 1;
+      const bCamp = campaignCollectionIds.has(b.collection_id) ? 0 : 1;
+      if (aCamp !== bCamp) return aCamp - bCamp;
+
+      const aTime = Date.parse(a.created_at);
+      const bTime = Date.parse(b.created_at);
+      const safeATime = Number.isFinite(aTime) ? aTime : 0;
+      const safeBTime = Number.isFinite(bTime) ? bTime : 0;
+      if (safeBTime !== safeATime) return safeBTime - safeATime;
+
+      return b.id.localeCompare(a.id);
+    });
+  }, [
+    modalityProducts,
+    selectedCollectionId,
+    selectedSize,
+    debouncedSearchQuery,
+    campaignCollectionIds,
+  ]);
 
   const handleClearFilters = useCallback(() => {
     setSelectedCollectionId('all');
@@ -259,7 +303,7 @@ export function StorefrontPage() {
           />
 
           <FilterBar
-            collections={collections}
+            collections={orderedCollections}
             selectedCollectionId={selectedCollectionId}
             onSelectCollection={setSelectedCollectionId}
             availableSizes={availableSizes}
