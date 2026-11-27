@@ -59,10 +59,14 @@ export function ProductDetailModal({
 
   const [activeImageIdx, setActiveImageIdx] = useState(0);
   const [selectedSize, setSelectedSize] = useState<SizeKey | null>(null);
-  const [quantity, setQuantity] = useState(1);
-  const [preorderOverride, setPreorderOverride] = useState(false);
+  const [draftQuantities, setDraftQuantities] = useState<
+    Partial<Record<SizeKey, number>>
+  >({});
+  const [preorderOverrides, setPreorderOverrides] = useState<
+    Partial<Record<SizeKey, boolean>>
+  >({});
   const [lightboxOpen, setLightboxOpen] = useState(false);
-  const [justAddedSize, setJustAddedSize] = useState<SizeKey | null>(null);
+  const [justAddedBanner, setJustAddedBanner] = useState(false);
   const addedTimerRef = useRef<number | null>(null);
   const touchStartX = useRef<number | null>(null);
 
@@ -100,6 +104,27 @@ export function ProductDetailModal({
     return getSizeStock(size) > 0 || isSizePreorderAllowed(size);
   };
 
+  const getEffectiveModalityForSize = (
+    size: SizeKey,
+    overridesMap: Partial<Record<SizeKey, boolean>> = preorderOverrides
+  ): Modality => {
+    if (!product) return 'inmediata';
+    if (isBasePreorder) return 'bajo_pedido';
+    const sizeStock = getSizeStock(size);
+    const preorderAllowed = isSizePreorderAllowed(size);
+    const inCartInmediata = getItemQuantity(product.id, size, 'inmediata');
+    const remainingInmediata = Math.max(0, sizeStock - inCartInmediata);
+    if (
+      preorderAllowed &&
+      (sizeStock === 0 ||
+        Boolean(overridesMap[size]) ||
+        remainingInmediata <= 0)
+    ) {
+      return 'bajo_pedido';
+    }
+    return 'inmediata';
+  };
+
   const selectedSizeStock = selectedSize ? getSizeStock(selectedSize) : 0;
   const selectedSizePreorderAllowed = selectedSize
     ? isSizePreorderAllowed(selectedSize)
@@ -113,18 +138,11 @@ export function ProductDetailModal({
       ? Math.max(0, selectedSizeStock - inCartInmediataForSize)
       : 0;
 
-  const effectiveModality: Modality = (() => {
-    if (!product) return 'inmediata';
-    if (isBasePreorder) return 'bajo_pedido';
-    if (
-      selectedSize &&
-      selectedSizePreorderAllowed &&
-      (selectedSizeStock === 0 || preorderOverride || remainingInmediataForSize <= 0)
-    ) {
-      return 'bajo_pedido';
-    }
-    return 'inmediata';
-  })();
+  const effectiveModality: Modality = selectedSize
+    ? getEffectiveModalityForSize(selectedSize)
+    : isBasePreorder
+      ? 'bajo_pedido'
+      : 'inmediata';
 
   const images = useMemo(() => {
     if (!product) return [];
@@ -158,10 +176,9 @@ export function ProductDetailModal({
     trackProductView(product.id, product.modality);
     onRecordView?.(product.id);
     setActiveImageIdx(0);
-    setQuantity(1);
-    setPreorderOverride(false);
+    setPreorderOverrides({});
     setLightboxOpen(false);
-    setJustAddedSize(null);
+    setJustAddedBanner(false);
     if (addedTimerRef.current !== null) {
       window.clearTimeout(addedTimerRef.current);
       addedTimerRef.current = null;
@@ -177,7 +194,37 @@ export function ProductDetailModal({
       );
     });
 
-    setSelectedSize(firstAvailable ?? product.enabled_sizes[0] ?? null);
+    const initialSize = firstAvailable ?? product.enabled_sizes[0] ?? null;
+    setSelectedSize(initialSize);
+
+    const nextDraft: Partial<Record<SizeKey, number>> = {
+      S: 0,
+      M: 0,
+      L: 0,
+      XL: 0,
+    };
+    if (initialSize) {
+      const sizeStock =
+        product.modality === 'inmediata'
+          ? Math.max(0, Number(product.stock_by_size?.[initialSize] ?? 0))
+          : 0;
+      const inCartImm =
+        product.modality === 'inmediata'
+          ? getItemQuantity(product.id, initialSize, 'inmediata')
+          : 0;
+      const remImm = Math.max(0, sizeStock - inCartImm);
+      const preorderOk = product.preorder_sizes?.[initialSize] !== false;
+      const isInitPreorder =
+        isBasePreorder || (preorderOk && (sizeStock === 0 || remImm <= 0));
+      const initialCap = isInitPreorder
+        ? Math.max(0, MAX_RETAIL_ON_DEMAND - bajoPedidoUnits)
+        : remImm;
+      if (initialCap >= 1) {
+        nextDraft[initialSize] = 1;
+      }
+    }
+    setDraftQuantities(nextDraft);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [product, isBasePreorder, onRecordView]);
 
   // Cierre con Escape (solo si el Lightbox de zoom no está abierto)
@@ -189,6 +236,36 @@ export function ProductDetailModal({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [product, lightboxOpen, onClose]);
+
+  const totalDraftPreorderUnits = product
+    ? SIZE_KEYS.reduce((sum, sz) => {
+        const q = draftQuantities[sz] ?? 0;
+        if (q <= 0) return sum;
+        return getEffectiveModalityForSize(sz) === 'bajo_pedido' ? sum + q : sum;
+      }, 0)
+    : 0;
+
+  const getMaxDraftForSize = (
+    size: SizeKey,
+    overridesMap: Partial<Record<SizeKey, boolean>> = preorderOverrides
+  ): number => {
+    if (!product || !isSizeEnabled(size)) return 0;
+    const mod = getEffectiveModalityForSize(size, overridesMap);
+    if (mod === 'inmediata') {
+      const sizeStock = getSizeStock(size);
+      const inCartImm = getItemQuantity(product.id, size, 'inmediata');
+      return Math.max(0, sizeStock - inCartImm);
+    }
+    const currentInThisSize = draftQuantities[size] ?? 0;
+    const otherDraftPreorder = Math.max(
+      0,
+      totalDraftPreorderUnits - currentInThisSize
+    );
+    return Math.max(
+      0,
+      MAX_RETAIL_ON_DEMAND - bajoPedidoUnits - otherDraftPreorder
+    );
+  };
 
   const stockForSelected =
     product && selectedSize && effectiveModality === 'inmediata'
@@ -207,7 +284,7 @@ export function ProductDetailModal({
 
   const remainingRetailPreorder =
     effectiveModality === 'bajo_pedido'
-      ? Math.max(0, MAX_RETAIL_ON_DEMAND - bajoPedidoUnits)
+      ? Math.max(0, MAX_RETAIL_ON_DEMAND - bajoPedidoUnits - totalDraftPreorderUnits)
       : null;
 
   const isInmediataAtMax =
@@ -217,30 +294,39 @@ export function ProductDetailModal({
 
   const isPreorderAtMax =
     effectiveModality === 'bajo_pedido' &&
-    remainingRetailPreorder !== null &&
-    remainingRetailPreorder <= 0;
+    MAX_RETAIL_ON_DEMAND - bajoPedidoUnits <= 0;
 
-  const canAdd =
-    Boolean(product) &&
-    Boolean(selectedSize) &&
-    isSizeEnabled(selectedSize as SizeKey) &&
-    !isInmediataAtMax &&
-    !isPreorderAtMax;
+  const activeDraftQty = selectedSize ? (draftQuantities[selectedSize] ?? 0) : 0;
+  const maxForSelected = selectedSize ? getMaxDraftForSize(selectedSize) : 0;
 
-  const maxQuantity =
-    effectiveModality === 'inmediata'
-      ? Math.max(1, remainingAddable ?? 1)
-      : Math.max(1, remainingRetailPreorder ?? MAX_RETAIL_ON_DEMAND);
+  const draftEntries = product
+    ? product.enabled_sizes
+        .map((sz) => ({
+          size: sz,
+          qty: draftQuantities[sz] ?? 0,
+          modality: getEffectiveModalityForSize(sz),
+        }))
+        .filter((entry) => entry.qty > 0)
+    : [];
+
+  const totalDraftQty = draftEntries.reduce((sum, e) => sum + e.qty, 0);
+  const canAdd = Boolean(product) && totalDraftQty > 0;
 
   const handleSelectSize = (size: SizeKey) => {
     if (!isSizeEnabled(size)) return;
     setSelectedSize(size);
-    setQuantity(1);
-    setPreorderOverride(false);
-    setJustAddedSize(null);
+    setJustAddedBanner(false);
     if (addedTimerRef.current !== null) {
       window.clearTimeout(addedTimerRef.current);
       addedTimerRef.current = null;
+    }
+
+    const currentQty = draftQuantities[size] ?? 0;
+    if (currentQty === 0) {
+      const cap = getMaxDraftForSize(size);
+      if (cap >= 1) {
+        setDraftQuantities((prev) => ({ ...prev, [size]: 1 }));
+      }
     }
   };
 
@@ -263,21 +349,42 @@ export function ProductDetailModal({
   };
 
   const handleAddToCart = () => {
-    if (!product || !selectedSize || !canAdd) return;
-    const safeQty = Math.min(quantity, maxQuantity);
-    const added = addItem(product, selectedSize, safeQty, effectiveModality);
-    if (!added) return;
+    if (!product || draftEntries.length === 0) return;
 
-    trackAddToCart(product.id, selectedSize, effectiveModality);
-    onAddedToCart(`Agregado al carrito • Talla ${selectedSize}`);
-    setQuantity(1);
+    let addedTotal = 0;
+    for (const entry of draftEntries) {
+      const cap =
+        entry.modality === 'inmediata'
+          ? Math.max(
+              0,
+              getSizeStock(entry.size) -
+                getItemQuantity(product.id, entry.size, 'inmediata')
+            )
+          : Math.max(0, MAX_RETAIL_ON_DEMAND - bajoPedidoUnits);
+      const safeQty = Math.min(entry.qty, cap);
+      if (safeQty <= 0) continue;
 
-    setJustAddedSize(selectedSize);
+      const added = addItem(product, entry.size, safeQty, entry.modality);
+      if (added) {
+        trackAddToCart(product.id, entry.size, entry.modality);
+        addedTotal += safeQty;
+      }
+    }
+
+    if (addedTotal <= 0) return;
+
+    onAddedToCart(
+      addedTotal === 1
+        ? 'Agregado al carrito • 1 prenda'
+        : `Agregado al carrito • ${addedTotal} prendas`
+    );
+    setDraftQuantities({ S: 0, M: 0, L: 0, XL: 0 });
+    setJustAddedBanner(true);
     if (addedTimerRef.current !== null) {
       window.clearTimeout(addedTimerRef.current);
     }
     addedTimerRef.current = window.setTimeout(() => {
-      setJustAddedSize(null);
+      setJustAddedBanner(false);
       addedTimerRef.current = null;
     }, 1200);
   };
@@ -543,9 +650,7 @@ export function ProductDetailModal({
                       !isBasePreorder &&
                       sizeStock === 0 &&
                       isSizePreorderAllowed(size);
-                    const qtyInCartForSize =
-                      getItemQuantity(product.id, size, 'inmediata') +
-                      getItemQuantity(product.id, size, 'bajo_pedido');
+                    const draftQty = draftQuantities[size] ?? 0;
                     return (
                       <button
                         key={size}
@@ -572,16 +677,16 @@ export function ProductDetailModal({
                             Encargo
                           </span>
                         )}
-                        {qtyInCartForSize > 0 && (
+                        {draftQty > 0 && (
                           <span
-                            aria-label={`${qtyInCartForSize} en bolsa`}
+                            aria-label={`${draftQty} seleccionadas`}
                             className={`absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full border font-display font-extrabold text-[10px] leading-[16px] text-center tabular-nums-data shadow-sm ${
                               isSelected
                                 ? 'bg-[#141414] text-accent-sand border-accent-sand'
                                 : 'bg-accent-sand text-accent-ink border-[#141414]'
                             }`}
                           >
-                            {qtyInCartForSize}
+                            {draftQty}
                           </span>
                         )}
                       </button>
@@ -589,11 +694,24 @@ export function ProductDetailModal({
                   })}
                 </div>
 
+                {draftEntries.length > 0 && (
+                  <p className="text-xs text-text-secondary tabular-nums-data">
+                    <span className="text-text-primary font-medium">
+                      Selección actual:{' '}
+                    </span>
+                    <span className="text-accent-sand font-semibold">
+                      {draftEntries
+                        .map((entry) => `${entry.qty}× Talla ${entry.size}`)
+                        .join(' · ')}
+                    </span>
+                  </p>
+                )}
+
                 {productCartLines.length > 0 && (
                   <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-bg-surface/80 border border-[#262626] text-xs">
                     <p className="text-text-secondary tabular-nums-data truncate">
                       <span className="text-text-primary font-medium">
-                        En tu bolsa:{' '}
+                        Ya en tu bolsa:{' '}
                       </span>
                       <span className="text-accent-sand font-semibold">
                         {productCartLines
@@ -642,21 +760,37 @@ export function ProductDetailModal({
                         )}
                       </p>
 
-                      {!isBasePreorder && selectedSizePreorderAllowed && (
-                        <p className="text-xs text-text-secondary">
-                          ¿Necesitas más unidades o prefieres encargarla?{' '}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setPreorderOverride(true);
-                              setQuantity(1);
-                            }}
-                            className="font-display font-bold text-accent-sand hover:underline active:scale-95 transition-transform duration-150"
-                          >
-                            Pedir Bajo Pedido (50% abono)
-                          </button>
-                        </p>
-                      )}
+                      {!isBasePreorder &&
+                        selectedSize &&
+                        selectedSizePreorderAllowed && (
+                          <p className="text-xs text-text-secondary">
+                            ¿Necesitas más unidades o prefieres encargarla?{' '}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const nextOverrides = {
+                                  ...preorderOverrides,
+                                  [selectedSize]: true,
+                                };
+                                setPreorderOverrides(nextOverrides);
+                                const cap = getMaxDraftForSize(
+                                  selectedSize,
+                                  nextOverrides
+                                );
+                                setDraftQuantities((prev) => ({
+                                  ...prev,
+                                  [selectedSize]: Math.min(
+                                    Math.max(1, prev[selectedSize] ?? 1),
+                                    cap
+                                  ),
+                                }));
+                              }}
+                              className="font-display font-bold text-accent-sand hover:underline active:scale-95 transition-transform duration-150"
+                            >
+                              Pedir Bajo Pedido (50% abono)
+                            </button>
+                          </p>
+                        )}
                     </div>
                   )}
 
@@ -668,13 +802,25 @@ export function ProductDetailModal({
                       El 50% restante se cancela contra entrega.
                     </p>
 
-                    {!isBasePreorder && selectedSizeStock > 0 && (
-                      remainingInmediataForSize > 0 ? (
+                    {!isBasePreorder &&
+                      selectedSize &&
+                      selectedSizeStock > 0 &&
+                      (remainingInmediataForSize > 0 ? (
                         <button
                           type="button"
                           onClick={() => {
-                            setPreorderOverride(false);
-                            setQuantity(1);
+                            const nextOverrides = {
+                              ...preorderOverrides,
+                              [selectedSize]: false,
+                            };
+                            setPreorderOverrides(nextOverrides);
+                            setDraftQuantities((prev) => ({
+                              ...prev,
+                              [selectedSize]: Math.min(
+                                Math.max(1, prev[selectedSize] ?? 1),
+                                remainingInmediataForSize
+                              ),
+                            }));
                           }}
                           className="inline-flex items-center text-xs font-display font-bold text-status-inmediata-text hover:underline active:scale-95 transition-transform duration-150"
                         >
@@ -690,14 +836,15 @@ export function ProductDetailModal({
                           </span>
                           .
                         </p>
-                      )
-                    )}
+                      ))}
 
-                    {isPreorderAtMax && (
+                    {(isPreorderAtMax ||
+                      (remainingRetailPreorder !== null &&
+                        remainingRetailPreorder <= 0)) && (
                       <p className="text-[11px] text-accent-sand">
                         Límite detal alcanzado ({MAX_RETAIL_ON_DEMAND} prendas
-                        bajo pedido en carrito). Para 12+, cotiza al mayor desde
-                        tu carrito.
+                        bajo pedido en carrito/selección). Para 12+, cotiza al
+                        mayor desde tu carrito.
                       </p>
                     )}
                   </div>
@@ -718,20 +865,39 @@ export function ProductDetailModal({
           >
             <button
               type="button"
-              disabled={quantity <= 1 || !canAdd}
-              onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+              disabled={!selectedSize || activeDraftQty <= 0}
+              onClick={() => {
+                if (!selectedSize) return;
+                setDraftQuantities((prev) => ({
+                  ...prev,
+                  [selectedSize]: Math.max(0, (prev[selectedSize] ?? 0) - 1),
+                }));
+              }}
               aria-label="Disminuir cantidad"
               className="w-11 min-w-[44px] h-full flex items-center justify-center text-text-primary disabled:text-text-secondary/35 hover:bg-bg-elevated active:scale-95 transition-transform duration-150"
             >
               <Minus className="w-4 h-4" />
             </button>
             <span className="w-8 text-center font-display font-bold text-sm tabular-nums-data text-text-primary">
-              {canAdd ? quantity : 0}
+              {activeDraftQty}
             </span>
             <button
               type="button"
-              disabled={!canAdd || quantity >= maxQuantity}
-              onClick={() => setQuantity((q) => Math.min(maxQuantity, q + 1))}
+              disabled={
+                !selectedSize ||
+                !isSizeEnabled(selectedSize) ||
+                activeDraftQty >= maxForSelected
+              }
+              onClick={() => {
+                if (!selectedSize) return;
+                setDraftQuantities((prev) => ({
+                  ...prev,
+                  [selectedSize]: Math.min(
+                    maxForSelected,
+                    (prev[selectedSize] ?? 0) + 1
+                  ),
+                }));
+              }}
               aria-label="Aumentar cantidad"
               className="w-11 min-w-[44px] h-full flex items-center justify-center text-text-primary disabled:text-text-secondary/35 hover:bg-bg-elevated active:scale-95 transition-transform duration-150"
             >
@@ -741,30 +907,32 @@ export function ProductDetailModal({
 
           <button
             type="button"
-            disabled={!canAdd && justAddedSize === null}
+            disabled={!canAdd && !justAddedBanner}
             onClick={handleAddToCart}
             className="flex-1 min-h-[44px] h-11 px-3.5 sm:px-5 rounded-full bg-accent-sand text-accent-ink font-display font-extrabold uppercase tracking-wider text-[11px] sm:text-sm inline-flex items-center justify-center gap-1.5 sm:gap-2 hover:opacity-95 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed transition-transform duration-150"
           >
-            {justAddedSize !== null ? (
+            {justAddedBanner ? (
               <>
                 <Check className="w-4 h-4 shrink-0" />
-                <span className="whitespace-nowrap">
-                  Agregado (Talla {justAddedSize})
-                </span>
+                <span className="whitespace-nowrap">Agregado a tu bolsa</span>
               </>
             ) : (
               <>
                 <ShoppingBag className="w-4 h-4 shrink-0" />
                 <span className="whitespace-nowrap">
-                  {isInmediataAtMax
-                    ? 'Ya tienes el stock máximo en tu carrito'
-                    : isPreorderAtMax
-                      ? `Tope detal alcanzado (máx. ${MAX_RETAIL_ON_DEMAND})`
-                      : !canAdd || !selectedSize
-                        ? 'Talla no disponible'
-                        : effectiveModality === 'bajo_pedido'
-                          ? `APARTAR ${quantity > 1 ? `${quantity}× ` : ''}TALLA ${selectedSize} (50%)`
-                          : `AGREGAR ${quantity > 1 ? `${quantity}× ` : ''}TALLA ${selectedSize}`}
+                  {totalDraftQty === 0
+                    ? isInmediataAtMax
+                      ? 'Ya tienes el stock máximo en tu carrito'
+                      : isPreorderAtMax
+                        ? `Tope detal alcanzado (máx. ${MAX_RETAIL_ON_DEMAND})`
+                        : 'Selecciona cantidad'
+                    : draftEntries.length === 1
+                      ? draftEntries[0].modality === 'bajo_pedido'
+                        ? `APARTAR ${draftEntries[0].qty}× TALLA ${draftEntries[0].size} (50%)`
+                        : `AGREGAR ${draftEntries[0].qty}× TALLA ${draftEntries[0].size}`
+                      : draftEntries.every((e) => e.modality === 'bajo_pedido')
+                        ? `APARTAR ${totalDraftQty} PRENDAS (50%)`
+                        : `AGREGAR ${totalDraftQty} PRENDAS`}
                 </span>
               </>
             )}
