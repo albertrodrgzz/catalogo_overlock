@@ -12,12 +12,28 @@ const GARMENT_PREFIX_STOPWORDS = new Set([
   'franela',
   'franelas',
   'camisa',
+  'camisas',
   'camiseta',
+  'camisetas',
   'polera',
   'playera',
   'tshirt',
   't-shirt',
   'tee',
+  'de',
+  'del',
+  'la',
+  'las',
+  'el',
+  'los',
+  'y',
+  'e',
+  'con',
+  'para',
+  'en',
+  'edicion',
+  'modelo',
+  'tipo',
 ]);
 
 /**
@@ -52,37 +68,52 @@ export function sortProductsWithSoldOutLast(products: Product[]): Product[] {
 }
 
 /**
- * Genera un SKU único con el formato [PREFIJO]-[3_LETRAS]-[CORRELATIVO]
- * (ej. F1-FER-01, MLB-PIR-02).
+ * Genera un SKU único con el formato [PREFIJO]-[CLAVE]-[CORRELATIVO]
+ * (ej. F1-FER-NEG-01, F1-RB-AZU-01, MLB-PIR-02).
  */
 export function generateSku(
   prefix: string,
   name: string,
   existingSkus: string[]
 ): string {
-  const cleanPrefix = prefix
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-zA-Z0-9]/g, '')
-    .toUpperCase() || 'OVR';
+  const cleanPrefix =
+    prefix
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-zA-Z0-9]/g, '')
+      .toUpperCase() || 'OVR';
 
   const words = name
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .trim()
     .split(/\s+/)
+    .map((w) => w.replace(/[^a-zA-Z0-9]/g, ''))
     .filter(Boolean);
 
   const meaningfulWords = words.filter(
     (word) => !GARMENT_PREFIX_STOPWORDS.has(word.toLowerCase())
   );
-  const sourceText = (meaningfulWords.length > 0 ? meaningfulWords : words)
-    .join('')
-    .replace(/[^a-zA-Z0-9]/g, '')
-    .toUpperCase();
+  const keywords = (meaningfulWords.length > 0 ? meaningfulWords : words).map(
+    (w) => w.toUpperCase()
+  );
 
-  const threeLetters = sourceText.slice(0, 3).padEnd(3, 'X');
-  const baseCode = `${cleanPrefix}-${threeLetters}`;
+  let keywordCode = 'MOD';
+  if (keywords.length === 1) {
+    keywordCode = keywords[0].slice(0, 3).padEnd(3, 'X');
+  } else if (keywords.length === 2) {
+    keywordCode = `${keywords[0].slice(0, 3)}-${keywords[1].slice(0, 3)}`;
+  } else if (keywords.length >= 3) {
+    const leadAcronym = keywords
+      .slice(0, -1)
+      .map((w) => w[0])
+      .join('')
+      .slice(0, 3);
+    const tailCode = keywords[keywords.length - 1].slice(0, 3);
+    keywordCode = `${leadAcronym}-${tailCode}`;
+  }
+
+  const baseCode = `${cleanPrefix}-${keywordCode}`;
 
   const existingSet = new Set(existingSkus.map((s) => s.trim().toUpperCase()));
   let counter = 1;

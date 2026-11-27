@@ -1,6 +1,8 @@
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowRight,
+  CheckCircle2,
   ImagePlus,
   Sparkles,
   Trash2,
@@ -8,6 +10,8 @@ import {
 } from 'lucide-react';
 import {
   useEffect,
+  useMemo,
+  useRef,
   useState,
   type ChangeEvent,
   type DragEvent,
@@ -40,6 +44,15 @@ interface ProductFormModalProps {
 interface ImageEntry {
   url: string;
   savingsLabel?: string;
+}
+
+function normalizeText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 export function ProductFormModal({
@@ -77,10 +90,15 @@ export function ProductFormModal({
   const [isDragging, setIsDragging] = useState(false);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [skuNotice, setSkuNotice] = useState<string | null>(null);
+  const [nameFocused, setNameFocused] = useState(false);
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
     setErrorMsg(null);
+    setSkuNotice(null);
+    setNameFocused(false);
     setUploadProgress(null);
 
     if (editingProduct) {
@@ -131,17 +149,58 @@ export function ProductFormModal({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, saving, onClose]);
 
+  const otherProducts = useMemo(
+    () => existingProducts.filter((p) => p.id !== editingProduct?.id),
+    [existingProducts, editingProduct?.id]
+  );
+
+  const normalizedName = normalizeText(name);
+
+  const nameSuggestions = useMemo(() => {
+    if (normalizedName.length < 2) return [];
+    return otherProducts
+      .filter((p) => normalizeText(p.name).includes(normalizedName))
+      .slice(0, 6);
+  }, [otherProducts, normalizedName]);
+
+  const exactNameMatch = useMemo(() => {
+    if (!normalizedName) return null;
+    return (
+      otherProducts.find((p) => normalizeText(p.name) === normalizedName) ??
+      null
+    );
+  }, [otherProducts, normalizedName]);
+
+  const cleanSkuInput = sku.trim().toUpperCase();
+
+  const duplicateSkuProduct = useMemo(() => {
+    if (!cleanSkuInput) return null;
+    return (
+      otherProducts.find(
+        (p) => p.sku.trim().toUpperCase() === cleanSkuInput
+      ) ?? null
+    );
+  }, [otherProducts, cleanSkuInput]);
+
+  const isSkuFormatValid =
+    cleanSkuInput.length >= 3 && /^[A-Z0-9]+(?:-[A-Z0-9]+)*$/.test(cleanSkuInput);
+
   if (!isOpen) return null;
 
   const selectedCollection = collections.find((c) => c.id === collectionId);
 
   const handleGenerateSku = () => {
+    if (!name.trim()) {
+      setSkuNotice('Escribe primero el nombre de la prenda para generar el SKU.');
+      nameInputRef.current?.focus();
+      return;
+    }
+
     const prefix = selectedCollection?.sku_prefix ?? 'OVR';
-    const otherSkus = existingProducts
-      .filter((p) => p.id !== editingProduct?.id)
-      .map((p) => p.sku);
-    const nextSku = generateSku(prefix, name || 'Modelo', otherSkus);
+    const otherSkus = otherProducts.map((p) => p.sku);
+    const nextSku = generateSku(prefix, name, otherSkus);
     setSku(nextSku);
+    setSkuNotice(null);
     setErrorMsg(null);
   };
 
@@ -239,6 +298,10 @@ export function ProductFormModal({
       setErrorMsg('El nombre del producto es obligatorio.');
       return;
     }
+    if (exactNameMatch) {
+      setErrorMsg('Ya existe una prenda registrada con este nombre.');
+      return;
+    }
     if (!collectionId) {
       setErrorMsg('Selecciona una colección.');
       return;
@@ -248,13 +311,10 @@ export function ProductFormModal({
       return;
     }
 
-    const duplicateSku = existingProducts.some(
-      (p) =>
-        p.id !== editingProduct?.id &&
-        p.sku.trim().toUpperCase() === cleanSku
-    );
-    if (duplicateSku) {
-      setErrorMsg(`El SKU "${cleanSku}" ya está en uso por otro producto.`);
+    if (duplicateSkuProduct) {
+      setErrorMsg(
+        `Este código SKU ya pertenece a: ${duplicateSkuProduct.name}`
+      );
       return;
     }
 
@@ -344,7 +404,7 @@ export function ProductFormModal({
         >
           {/* Nombre + Colección */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <div className="space-y-1.5">
+            <div className="relative space-y-1.5">
               <label
                 htmlFor="prod-name"
                 className="block font-display font-bold text-[11px] uppercase tracking-wider text-text-secondary"
@@ -352,13 +412,84 @@ export function ProductFormModal({
                 Nombre del modelo *
               </label>
               <input
+                ref={nameInputRef}
                 id="prod-name"
                 type="text"
+                autoComplete="off"
                 value={name}
-                onChange={(e) => setName(e.target.value)}
+                onFocus={() => setNameFocused(true)}
+                onBlur={() => {
+                  window.setTimeout(() => setNameFocused(false), 150);
+                }}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  if (skuNotice) setSkuNotice(null);
+                }}
                 placeholder="Ej. Franela Ferrari Roja"
-                className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-bg-surface border border-border-subtle text-base sm:text-sm text-text-primary placeholder:text-text-secondary/45 focus:outline-none focus:border-accent-sand/60"
+                className={`w-full min-h-[40px] px-3 py-2 rounded-xl bg-bg-surface border text-base sm:text-sm text-text-primary placeholder:text-text-secondary/45 focus:outline-none ${
+                  exactNameMatch
+                    ? 'border-status-agotado focus:border-status-agotado'
+                    : 'border-border-subtle focus:border-accent-sand/60'
+                }`}
               />
+
+              {exactNameMatch && (
+                <p
+                  role="alert"
+                  className="flex items-center gap-1.5 text-[11px] text-status-agotado-text pt-0.5"
+                >
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>Ya existe una prenda registrada con este nombre</span>
+                </p>
+              )}
+
+              {/* Buscador predictivo Dark Editorial */}
+              {nameFocused && nameSuggestions.length > 0 && (
+                <div
+                  role="region"
+                  aria-label="Coincidencias existentes en el catálogo"
+                  className="absolute left-0 right-0 top-[calc(100%+4px)] z-30 rounded-xl bg-[#141414] border border-[#262626] shadow-2xl overflow-hidden"
+                >
+                  <div className="px-3 py-1.5 bg-bg-elevated border-b border-[#262626] flex items-center justify-between">
+                    <span className="text-[10px] font-display font-bold uppercase tracking-wider text-text-secondary">
+                      Coincidencias en catálogo ({nameSuggestions.length})
+                    </span>
+                  </div>
+                  <ul className="max-h-48 overflow-y-auto divide-y divide-[#262626]">
+                    {nameSuggestions.map((match) => (
+                      <li
+                        key={match.id}
+                        className="px-3 py-2 flex items-center gap-2.5 hover:bg-bg-elevated/60"
+                      >
+                        <img
+                          src={match.images[0] || '/assets/emblema-circular.png'}
+                          alt=""
+                          className="w-8 h-10 rounded-md object-cover bg-bg-primary border border-[#262626] shrink-0"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-medium text-text-primary truncate">
+                            {match.name}
+                          </p>
+                          <p className="text-[10px] text-text-secondary tabular-nums-data">
+                            {match.sku}
+                          </p>
+                        </div>
+                        <span
+                          className={`px-1.5 py-0.5 rounded-md font-display font-bold uppercase text-[9px] shrink-0 ${
+                            match.modality === 'inmediata'
+                              ? 'bg-status-inmediata-bg text-status-inmediata-text border border-status-inmediata/40'
+                              : 'bg-accent-sand/15 text-accent-sand border border-accent-sand/30'
+                          }`}
+                        >
+                          {match.modality === 'inmediata'
+                            ? 'INMEDIATA'
+                            : 'BAJO PEDIDO'}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </div>
 
             <div className="space-y-1.5">
@@ -397,9 +528,21 @@ export function ProductFormModal({
                   id="prod-sku"
                   type="text"
                   value={sku}
-                  onChange={(e) => setSku(e.target.value.toUpperCase())}
+                  onChange={(e) => {
+                    const sanitized = e.target.value
+                      .toUpperCase()
+                      .replace(/[^A-Z0-9-]/g, '');
+                    setSku(sanitized);
+                    if (skuNotice) setSkuNotice(null);
+                  }}
                   placeholder="F1-FER-01"
-                  className="flex-1 min-h-[40px] px-3 py-2 rounded-xl bg-bg-surface border border-border-subtle text-base sm:text-sm text-text-primary uppercase tabular-nums-data focus:outline-none focus:border-accent-sand/60"
+                  className={`flex-1 min-h-[40px] px-3 py-2 rounded-xl bg-bg-surface border text-base sm:text-sm text-text-primary uppercase tabular-nums-data focus:outline-none ${
+                    duplicateSkuProduct
+                      ? 'border-status-agotado focus:border-status-agotado'
+                      : cleanSkuInput && isSkuFormatValid
+                        ? 'border-status-inmediata/60 focus:border-status-inmediata'
+                        : 'border-border-subtle focus:border-accent-sand/60'
+                  }`}
                 />
                 <button
                   type="button"
@@ -410,6 +553,32 @@ export function ProductFormModal({
                   <span>Generar SKU</span>
                 </button>
               </div>
+
+              {skuNotice && (
+                <p className="text-[11px] text-accent-sand pt-0.5">
+                  {skuNotice}
+                </p>
+              )}
+
+              {duplicateSkuProduct ? (
+                <p
+                  role="alert"
+                  className="flex items-center gap-1.5 text-[11px] text-status-agotado-text pt-0.5"
+                >
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    Este código SKU ya pertenece a: {duplicateSkuProduct.name}
+                  </span>
+                </p>
+              ) : (
+                cleanSkuInput.length > 0 &&
+                isSkuFormatValid && (
+                  <p className="flex items-center gap-1.5 text-[11px] text-status-inmediata-text pt-0.5">
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>Código disponible</span>
+                  </p>
+                )
+              )}
             </div>
 
             <div className="space-y-1.5">
@@ -725,8 +894,13 @@ export function ProductFormModal({
             </button>
             <button
               type="submit"
-              disabled={saving || Boolean(uploadProgress)}
-              className="min-h-[40px] px-5 rounded-xl bg-accent-sand text-accent-ink font-display font-extrabold uppercase tracking-wider text-xs hover:opacity-95 disabled:opacity-50"
+              disabled={
+                saving ||
+                Boolean(uploadProgress) ||
+                Boolean(exactNameMatch) ||
+                Boolean(duplicateSkuProduct)
+              }
+              className="min-h-[40px] px-5 rounded-full bg-accent-sand text-accent-ink font-display font-extrabold uppercase tracking-wider text-xs hover:opacity-95 disabled:opacity-40 disabled:cursor-not-allowed transition-opacity"
             >
               {saving
                 ? 'Guardando...'
