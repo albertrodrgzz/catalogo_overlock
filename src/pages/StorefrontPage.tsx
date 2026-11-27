@@ -42,6 +42,14 @@ export function StorefrontPage() {
   const [selectedCollectionId, setSelectedCollectionId] = useState<string | 'all'>('all');
   const [selectedSize, setSelectedSize] = useState<SizeKey | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearchQuery(searchQuery);
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
 
   const [selectedProduct, setSelectedProduct] = useState<{
     product: Product;
@@ -133,7 +141,7 @@ export function StorefrontPage() {
   }, [modalityProducts]);
 
   const filteredProducts = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = debouncedSearchQuery.trim().toLowerCase();
     return modalityProducts.filter((product) => {
       if (
         selectedCollectionId !== 'all' &&
@@ -154,19 +162,23 @@ export function StorefrontPage() {
 
       return true;
     });
-  }, [modalityProducts, selectedCollectionId, selectedSize, searchQuery]);
+  }, [modalityProducts, selectedCollectionId, selectedSize, debouncedSearchQuery]);
 
-  const handleClearFilters = () => {
+  const handleClearFilters = useCallback(() => {
     setSelectedCollectionId('all');
     setSelectedSize('all');
     setSearchQuery('');
-  };
+    setDebouncedSearchQuery('');
+  }, []);
 
-  const handleSelectProduct = (product: Product, forcePreorder = false) => {
-    setSelectedProduct({ product, forcePreorder });
-  };
+  const handleSelectProduct = useCallback(
+    (product: Product, forcePreorder = false) => {
+      setSelectedProduct({ product, forcePreorder });
+    },
+    []
+  );
 
-  const handleCloseProductDetail = () => {
+  const handleCloseProductDetail = useCallback(() => {
     setSelectedProduct(null);
     const params = new URLSearchParams(window.location.search);
     if (params.has('producto')) {
@@ -177,11 +189,36 @@ export function StorefrontPage() {
       }${window.location.hash}`;
       window.history.replaceState(null, '', nextUrl);
     }
-  };
+  }, []);
 
-  const handleScrollTop = () => {
+  const handleScrollTop = useCallback(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  }, []);
+
+  const handleOpenQualityModal = useCallback(() => {
+    setSizeGuideOpen(true);
+  }, []);
+
+  const handleCloseSizeGuide = useCallback(() => {
+    setSizeGuideOpen(false);
+  }, []);
+
+  const handleModalityChange = useCallback((mod: Modality) => {
+    setActiveModality(mod);
+    setSelectedSize('all');
+  }, []);
+
+  const handleAddedToCart = useCallback((msg: string) => {
+    setToast({ message: msg, showCartAction: true });
+  }, []);
+
+  const handleShareCopied = useCallback((msg: string) => {
+    setToast({ message: msg, showCartAction: false });
+  }, []);
+
+  const handleDismissToast = useCallback(() => {
+    setToast(null);
+  }, []);
 
   const isDockHidden =
     isCartOpen || Boolean(selectedProduct) || sizeGuideOpen;
@@ -192,7 +229,7 @@ export function StorefrontPage() {
 
       <Header
         cartCount={totalUnits}
-        onOpenQualityModal={() => setSizeGuideOpen(true)}
+        onOpenQualityModal={handleOpenQualityModal}
         onOpenCart={openCart}
         onLogoClick={handleClearFilters}
       />
@@ -216,10 +253,7 @@ export function StorefrontPage() {
 
           <ModalityTabs
             activeModality={activeModality}
-            onChange={(mod) => {
-              setActiveModality(mod);
-              setSelectedSize('all');
-            }}
+            onChange={handleModalityChange}
             inmediataCount={inmediataCount}
             bajoPedidoCount={bajoPedidoCount}
           />
@@ -267,19 +301,15 @@ export function StorefrontPage() {
         forcePreorder={selectedProduct?.forcePreorder ?? false}
         collections={collections}
         onClose={handleCloseProductDetail}
-        onOpenSizeGuide={() => setSizeGuideOpen(true)}
-        onAddedToCart={(msg) =>
-          setToast({ message: msg, showCartAction: true })
-        }
-        onShareCopied={(msg) =>
-          setToast({ message: msg, showCartAction: false })
-        }
+        onOpenSizeGuide={handleOpenQualityModal}
+        onAddedToCart={handleAddedToCart}
+        onShareCopied={handleShareCopied}
         onRecordView={recordProductView}
       />
 
       <SizeGuideModal
         isOpen={sizeGuideOpen}
-        onClose={() => setSizeGuideOpen(false)}
+        onClose={handleCloseSizeGuide}
         sizeGuide={storeConfig?.size_guide}
       />
 
@@ -290,7 +320,7 @@ export function StorefrontPage() {
         payToday={payToday}
         isHidden={isDockHidden}
         onScrollTop={handleScrollTop}
-        onOpenQualityModal={() => setSizeGuideOpen(true)}
+        onOpenQualityModal={handleOpenQualityModal}
         onOpenCart={openCart}
       />
 
@@ -298,7 +328,7 @@ export function StorefrontPage() {
         message={toast?.message ?? null}
         actionLabel={toast?.showCartAction ? 'Ver carrito' : undefined}
         onAction={toast?.showCartAction ? openCart : undefined}
-        onDismiss={() => setToast(null)}
+        onDismiss={handleDismissToast}
       />
     </div>
   );

@@ -5,6 +5,8 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   plugins: [react()],
   build: {
+    target: 'es2020',
+    cssCodeSplit: true,
     rolldownOptions: {
       output: {
         manualChunks(id) {
@@ -13,10 +15,13 @@ export default defineConfig({
             id.includes('node_modules/react-router') ||
             id.includes('node_modules/react/')
           ) {
-            return 'vendor-react';
+            return 'react-vendor';
           }
           if (id.includes('node_modules/@supabase')) {
-            return 'vendor-supabase';
+            return 'supabase-vendor';
+          }
+          if (id.includes('node_modules/lucide-react')) {
+            return 'icons-vendor';
           }
           if (
             id.includes('/src/pages/admin/') ||

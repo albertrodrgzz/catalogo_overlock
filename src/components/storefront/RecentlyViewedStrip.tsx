@@ -46,7 +46,7 @@ export function RecentlyViewedStrip({
               key={product.id}
               type="button"
               onClick={() => onSelectProduct(product, soldOut)}
-              className="snap-start shrink-0 w-32 sm:w-36 text-left rounded-xl bg-[#141414]/90 backdrop-blur-sm border border-[#262626] hover:border-[#D8C7B2]/40 p-2 space-y-2 active:scale-[0.98] transition-all duration-200"
+              className="snap-start shrink-0 w-32 sm:w-36 text-left rounded-xl bg-[#141414]/95 border border-[#262626] hover:border-[#D8C7B2]/40 p-2 space-y-2 active:scale-[0.98] transition-transform duration-150"
             >
               <div className="aspect-[4/5] w-full overflow-hidden rounded-lg bg-bg-primary border border-border-subtle/60">
                 <img
