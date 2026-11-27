@@ -1,0 +1,305 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CartDrawer } from '../components/cart/CartDrawer';
+import { ProductDetailModal } from '../components/product/ProductDetailModal';
+import { SizeGuideModal } from '../components/product/SizeGuideModal';
+import { AnnouncementBar } from '../components/storefront/AnnouncementBar';
+import { ExtendedArchiveCard } from '../components/storefront/ExtendedArchiveCard';
+import { FilterBar } from '../components/storefront/FilterBar';
+import { Footer } from '../components/storefront/Footer';
+import { Header } from '../components/storefront/Header';
+import { ModalityTabs } from '../components/storefront/ModalityTabs';
+import { ProductGrid } from '../components/storefront/ProductGrid';
+import { RecentlyViewedStrip } from '../components/storefront/RecentlyViewedStrip';
+import { FloatingDock } from '../components/ui/FloatingDock';
+import { Toast } from '../components/ui/Toast';
+import { useCart } from '../context/CartContext';
+import { useRecentlyViewed } from '../hooks/useRecentlyViewed';
+import {
+  getActiveCollections,
+  getActiveProducts,
+  getStoreConfig,
+  isProductSoldOut,
+} from '../services/catalogService';
+import {
+  SIZE_KEYS,
+  type Collection,
+  type Modality,
+  type Product,
+  type SizeKey,
+  type StoreConfig,
+} from '../types';
+
+export function StorefrontPage() {
+  const { totalUnits, payToday, isCartOpen, openCart } = useCart();
+  const { recentIds, recordProductView } = useRecentlyViewed();
+
+  const [collections, setCollections] = useState<Collection[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [storeConfig, setStoreConfig] = useState<StoreConfig | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const [activeModality, setActiveModality] = useState<Modality>('inmediata');
+  const [selectedCollectionId, setSelectedCollectionId] = useState<string | 'all'>('all');
+  const [selectedSize, setSelectedSize] = useState<SizeKey | 'all'>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const [selectedProduct, setSelectedProduct] = useState<{
+    product: Product;
+    forcePreorder: boolean;
+  } | null>(null);
+  const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
+  const [toast, setToast] = useState<{
+    message: string;
+    showCartAction: boolean;
+  } | null>(null);
+  const deepLinkHandledRef = useRef(false);
+
+  const loadCatalog = useCallback(async (isInitial = false) => {
+    try {
+      const [cols, prods, cfg] = await Promise.all([
+        getActiveCollections(),
+        getActiveProducts(),
+        getStoreConfig(),
+      ]);
+      setCollections(cols);
+      setProducts(prods);
+      setStoreConfig(cfg);
+
+      if (isInitial && !deepLinkHandledRef.current) {
+        deepLinkHandledRef.current = true;
+        const params = new URLSearchParams(window.location.search);
+        const targetSku = params.get('producto')?.trim().toLowerCase();
+        if (targetSku) {
+          const match = prods.find(
+            (p) => p.sku.trim().toLowerCase() === targetSku
+          );
+          if (match) {
+            setActiveModality(match.modality);
+            setSelectedProduct({
+              product: match,
+              forcePreorder: isProductSoldOut(match),
+            });
+          }
+        }
+      }
+    } finally {
+      if (isInitial) setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadCatalog(true);
+
+    const handleRefresh = () => {
+      void loadCatalog(false);
+    };
+
+    window.addEventListener('focus', handleRefresh);
+    window.addEventListener('storage', handleRefresh);
+    return () => {
+      window.removeEventListener('focus', handleRefresh);
+      window.removeEventListener('storage', handleRefresh);
+    };
+  }, [loadCatalog]);
+
+  const modalityProducts = useMemo(
+    () => products.filter((p) => p.modality === activeModality),
+    [products, activeModality]
+  );
+
+  const inmediataCount = useMemo(
+    () =>
+      products.filter(
+        (p) => p.modality === 'inmediata' && !isProductSoldOut(p)
+      ).length,
+    [products]
+  );
+
+  const bajoPedidoCount = useMemo(
+    () => products.filter((p) => p.modality === 'bajo_pedido').length,
+    [products]
+  );
+
+  const availableSizes = useMemo(() => {
+    const activeSet = new Set<SizeKey>(['M', 'L']);
+    for (const prod of modalityProducts) {
+      for (const size of prod.enabled_sizes) {
+        if (size === 'S' || size === 'XL') {
+          activeSet.add(size);
+        }
+      }
+    }
+    return SIZE_KEYS.filter((s) => activeSet.has(s));
+  }, [modalityProducts]);
+
+  const filteredProducts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return modalityProducts.filter((product) => {
+      if (
+        selectedCollectionId !== 'all' &&
+        product.collection_id !== selectedCollectionId
+      ) {
+        return false;
+      }
+
+      if (selectedSize !== 'all') {
+        if (!product.enabled_sizes.includes(selectedSize)) return false;
+      }
+
+      if (q.length > 0) {
+        const matchesName = product.name.toLowerCase().includes(q);
+        const matchesSku = product.sku.toLowerCase().includes(q);
+        if (!matchesName && !matchesSku) return false;
+      }
+
+      return true;
+    });
+  }, [modalityProducts, selectedCollectionId, selectedSize, searchQuery]);
+
+  const handleClearFilters = () => {
+    setSelectedCollectionId('all');
+    setSelectedSize('all');
+    setSearchQuery('');
+  };
+
+  const handleSelectProduct = (product: Product, forcePreorder = false) => {
+    setSelectedProduct({ product, forcePreorder });
+  };
+
+  const handleCloseProductDetail = () => {
+    setSelectedProduct(null);
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('producto')) {
+      params.delete('producto');
+      const nextSearch = params.toString();
+      const nextUrl = `${window.location.pathname}${
+        nextSearch ? `?${nextSearch}` : ''
+      }${window.location.hash}`;
+      window.history.replaceState(null, '', nextUrl);
+    }
+  };
+
+  const handleScrollTop = () => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const isDockHidden =
+    isCartOpen || Boolean(selectedProduct) || sizeGuideOpen;
+
+  return (
+    <div className="relative z-10 min-h-screen bg-transparent text-text-primary flex flex-col pb-24">
+      <AnnouncementBar storeConfig={storeConfig} />
+
+      <Header
+        cartCount={totalUnits}
+        onOpenQualityModal={() => setSizeGuideOpen(true)}
+        onOpenCart={openCart}
+        onLogoClick={handleClearFilters}
+      />
+
+      {/* Encabezado editorial superior transparente sobre textura global */}
+      <section className="border-b border-border-subtle/70 bg-[#0A0A0A]/40 backdrop-blur-[2px]">
+        <div className="max-w-6xl mx-auto px-3.5 sm:px-6 py-4 sm:py-5 space-y-3.5">
+          <div className="flex items-baseline justify-between gap-2">
+            <div>
+              <h1 className="font-display font-extrabold text-lg sm:text-xl uppercase tracking-tight text-text-primary">
+                Catálogo Oficial
+              </h1>
+              <p className="text-xs text-text-secondary">
+                Algodón peruano 20.1 • Corte clásico • Ciudad Bolívar
+              </p>
+            </div>
+            <span className="text-[11px] font-medium text-text-secondary tabular-nums-data shrink-0">
+              {loading ? '...' : `${filteredProducts.length} modelos`}
+            </span>
+          </div>
+
+          <ModalityTabs
+            activeModality={activeModality}
+            onChange={(mod) => {
+              setActiveModality(mod);
+              setSelectedSize('all');
+            }}
+            inmediataCount={inmediataCount}
+            bajoPedidoCount={bajoPedidoCount}
+          />
+
+          <FilterBar
+            collections={collections}
+            selectedCollectionId={selectedCollectionId}
+            onSelectCollection={setSelectedCollectionId}
+            availableSizes={availableSizes}
+            selectedSize={selectedSize}
+            onSelectSize={setSelectedSize}
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
+          />
+        </div>
+      </section>
+
+      <main className="flex-1 max-w-6xl w-full mx-auto px-3.5 sm:px-6 py-5 sm:py-7 space-y-8">
+        <ProductGrid
+          products={filteredProducts}
+          loading={loading}
+          modality={activeModality}
+          storeConfig={storeConfig}
+          onSelectProduct={handleSelectProduct}
+          onClearFilters={handleClearFilters}
+        />
+
+        {!loading && (
+          <RecentlyViewedStrip
+            recentIds={recentIds}
+            products={products}
+            onSelectProduct={handleSelectProduct}
+          />
+        )}
+
+        {activeModality === 'bajo_pedido' && !loading && (
+          <ExtendedArchiveCard storeConfig={storeConfig} />
+        )}
+      </main>
+
+      <Footer />
+
+      <ProductDetailModal
+        product={selectedProduct?.product ?? null}
+        forcePreorder={selectedProduct?.forcePreorder ?? false}
+        collections={collections}
+        onClose={handleCloseProductDetail}
+        onOpenSizeGuide={() => setSizeGuideOpen(true)}
+        onAddedToCart={(msg) =>
+          setToast({ message: msg, showCartAction: true })
+        }
+        onShareCopied={(msg) =>
+          setToast({ message: msg, showCartAction: false })
+        }
+        onRecordView={recordProductView}
+      />
+
+      <SizeGuideModal
+        isOpen={sizeGuideOpen}
+        onClose={() => setSizeGuideOpen(false)}
+        sizeGuide={storeConfig?.size_guide}
+      />
+
+      <CartDrawer storeConfig={storeConfig} />
+
+      <FloatingDock
+        totalItems={totalUnits}
+        payToday={payToday}
+        isHidden={isDockHidden}
+        onScrollTop={handleScrollTop}
+        onOpenQualityModal={() => setSizeGuideOpen(true)}
+        onOpenCart={openCart}
+      />
+
+      <Toast
+        message={toast?.message ?? null}
+        actionLabel={toast?.showCartAction ? 'Ver carrito' : undefined}
+        onAction={toast?.showCartAction ? openCart : undefined}
+        onDismiss={() => setToast(null)}
+      />
+    </div>
+  );
+}

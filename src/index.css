@@ -1,0 +1,94 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-primary: #0a0a0a;
+  --bg-surface: #141414;
+  --bg-elevated: #1c1c1c;
+  --border-subtle: #262626;
+  --text-primary: #f5f5f5;
+  --text-secondary: #a1a1aa;
+  --accent-sand: #d8c7b2;
+  --accent-ink: #0a0a0a;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--bg-primary);
+    color: var(--text-primary);
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+    overflow-x: clip;
+  }
+
+  #root {
+    background-color: transparent;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent-sand);
+    outline-offset: 2px;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  .font-display {
+    font-family: 'Montserrat', sans-serif;
+    letter-spacing: -0.02em;
+  }
+}
+
+@layer utilities {
+  .tabular-nums-data {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  /* Textura editorial oscura controlada (opacity 0.05–0.07) */
+  .editorial-texture {
+    position: relative;
+  }
+
+  .editorial-texture::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image: url('/assets/bg-newspaper-dark.png');
+    background-size: cover;
+    background-position: center;
+    opacity: 0.05;
+    pointer-events: none;
+    z-index: 0;
+  }
+}
+
+@keyframes badgePop {
+  0% {
+    transform: scale(0.75);
+    opacity: 0.6;
+  }
+  60% {
+    transform: scale(1.14);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.animate-badge-pop {
+  animation: badgePop 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}

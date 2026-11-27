@@ -1,0 +1,349 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import type { CartItem, Modality, Product, SizeKey } from '../types';
+import { calculateCartBreakdown } from '../utils/formatters';
+
+const CART_STORAGE_KEY = 'overlock_cart_v1';
+
+export function getCartLineId(
+  productId: string,
+  size: SizeKey,
+  modality: Modality
+): string {
+  return `${productId}_${size}_${modality}`;
+}
+
+function isValidCartItem(raw: unknown): raw is CartItem {
+  if (!raw || typeof raw !== 'object') return false;
+  const item = raw as Record<string, unknown>;
+  const validSize =
+    item.size === 'S' ||
+    item.size === 'M' ||
+    item.size === 'L' ||
+    item.size === 'XL';
+  const validModality =
+    item.modality === 'inmediata' || item.modality === 'bajo_pedido';
+
+  return (
+    typeof item.productId === 'string' &&
+    item.productId.length > 0 &&
+    typeof item.sku === 'string' &&
+    typeof item.name === 'string' &&
+    validSize &&
+    validModality &&
+    typeof item.quantity === 'number' &&
+    Number.isFinite(item.quantity) &&
+    item.quantity >= 1 &&
+    typeof item.price_bcv === 'number' &&
+    Number.isFinite(item.price_bcv) &&
+    item.price_bcv > 0 &&
+    typeof item.thumbnail === 'string' &&
+    (item.max_stock === null ||
+      (typeof item.max_stock === 'number' && Number.isFinite(item.max_stock)))
+  );
+}
+
+function readInitialCart(): CartItem[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(CART_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(isValidCartItem);
+  } catch {
+    return [];
+  }
+}
+
+interface CartContextValue {
+  items: CartItem[];
+  inmediataItems: CartItem[];
+  bajoPedidoItems: CartItem[];
+  totalItems: number;
+  totalUnits: number;
+  subtotalInmediata: number;
+  subtotalBajoPedido: number;
+  payToday: number;
+  balanceOnDelivery: number;
+  hasPreorderItems: boolean;
+  isCartOpen: boolean;
+  stockWarning: string | null;
+  clearStockWarning: () => void;
+  openCart: () => void;
+  closeCart: () => void;
+  getItemQuantity: (productId: string, size: SizeKey, modality: Modality) => number;
+  addItem: (
+    product: Product,
+    size: SizeKey,
+    quantity: number,
+    modality: Modality
+  ) => boolean;
+  updateQuantity: (
+    productId: string,
+    size: SizeKey,
+    modality: Modality,
+    nextQuantity: number
+  ) => void;
+  removeItem: (productId: string, size: SizeKey, modality: Modality) => void;
+  clearCart: () => void;
+}
+
+const CartContext = createContext<CartContextValue | null>(null);
+
+export function CartProvider({ children }: { children: ReactNode }) {
+  const [items, setItems] = useState<CartItem[]>(readInitialCart);
+  const [isCartOpen, setIsCartOpen] = useState(false);
+  const [stockWarning, setStockWarning] = useState<string | null>(null);
+  const warningTimerRef = useRef<number | null>(null);
+
+  const triggerStockWarning = useCallback((message: string) => {
+    setStockWarning(message);
+    if (warningTimerRef.current !== null) {
+      window.clearTimeout(warningTimerRef.current);
+    }
+    warningTimerRef.current = window.setTimeout(() => {
+      setStockWarning(null);
+      warningTimerRef.current = null;
+    }, 2800);
+  }, []);
+
+  const clearStockWarning = useCallback(() => {
+    setStockWarning(null);
+  }, []);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(items));
+    } catch {
+      // Silencioso si localStorage está restringido
+    }
+  }, [items]);
+
+  const openCart = useCallback(() => setIsCartOpen(true), []);
+  const closeCart = useCallback(() => setIsCartOpen(false), []);
+
+  const getItemQuantity = useCallback(
+    (productId: string, size: SizeKey, modality: Modality): number => {
+      const targetId = getCartLineId(productId, size, modality);
+      const found = items.find(
+        (i) => getCartLineId(i.productId, i.size, i.modality) === targetId
+      );
+      return found?.quantity ?? 0;
+    },
+    [items]
+  );
+
+  const addItem = useCallback(
+    (
+      product: Product,
+      size: SizeKey,
+      quantity: number,
+      modality: Modality
+    ): boolean => {
+      if (quantity <= 0) return false;
+      const maxStock =
+        modality === 'inmediata'
+          ? Math.max(0, Number(product.stock_by_size?.[size] ?? 0))
+          : null;
+
+      if (modality === 'inmediata' && (maxStock === null || maxStock <= 0)) {
+        triggerStockWarning('Stock máximo disponible alcanzado');
+        return false;
+      }
+
+      const targetLineId = getCartLineId(product.id, size, modality);
+      let added = false;
+      let hitMax = false;
+
+      setItems((prev) => {
+        const index = prev.findIndex(
+          (i) => getCartLineId(i.productId, i.size, i.modality) === targetLineId
+        );
+
+        if (index >= 0) {
+          const current = prev[index];
+          const targetQty = current.quantity + quantity;
+          const clampedQty =
+            maxStock !== null ? Math.min(targetQty, maxStock) : targetQty;
+
+          if (clampedQty <= current.quantity) {
+            hitMax = true;
+            return prev;
+          }
+
+          if (maxStock !== null && targetQty > maxStock) {
+            hitMax = true;
+          }
+
+          added = true;
+          const next = [...prev];
+          next[index] = {
+            ...current,
+            quantity: clampedQty,
+            max_stock: maxStock,
+          };
+          return next;
+        }
+
+        const initialQty =
+          maxStock !== null ? Math.min(quantity, maxStock) : quantity;
+        if (initialQty <= 0) {
+          hitMax = true;
+          return prev;
+        }
+
+        added = true;
+        return [
+          ...prev,
+          {
+            productId: product.id,
+            sku: product.sku,
+            name: product.name,
+            size,
+            quantity: initialQty,
+            modality,
+            price_bcv: product.price_bcv,
+            thumbnail: product.images[0] || '/assets/emblema-circular.png',
+            max_stock: maxStock,
+          },
+        ];
+      });
+
+      if (hitMax) {
+        triggerStockWarning('Stock máximo disponible alcanzado');
+      }
+
+      return added;
+    },
+    [triggerStockWarning]
+  );
+
+  const updateQuantity = useCallback(
+    (
+      productId: string,
+      size: SizeKey,
+      modality: Modality,
+      nextQuantity: number
+    ) => {
+      const targetLineId = getCartLineId(productId, size, modality);
+      let exceededStock = false;
+
+      setItems((prev) => {
+        if (nextQuantity <= 0) {
+          return prev.filter(
+            (i) => getCartLineId(i.productId, i.size, i.modality) !== targetLineId
+          );
+        }
+
+        return prev.map((item) => {
+          if (getCartLineId(item.productId, item.size, item.modality) !== targetLineId) {
+            return item;
+          }
+
+          if (item.modality === 'inmediata' && item.max_stock !== null) {
+            if (nextQuantity > item.max_stock) {
+              exceededStock = true;
+              return { ...item, quantity: item.max_stock };
+            }
+          }
+
+          return { ...item, quantity: Math.max(1, nextQuantity) };
+        });
+      });
+
+      if (exceededStock) {
+        triggerStockWarning('Stock máximo disponible alcanzado');
+      }
+    },
+    [triggerStockWarning]
+  );
+
+  const removeItem = useCallback(
+    (productId: string, size: SizeKey, modality: Modality) => {
+      const targetLineId = getCartLineId(productId, size, modality);
+      setItems((prev) =>
+        prev.filter(
+          (i) => getCartLineId(i.productId, i.size, i.modality) !== targetLineId
+        )
+      );
+    },
+    []
+  );
+
+  const clearCart = useCallback(() => {
+    setItems([]);
+    setStockWarning(null);
+  }, []);
+
+  const inmediataItems = useMemo(
+    () => items.filter((i) => i.modality === 'inmediata'),
+    [items]
+  );
+
+  const bajoPedidoItems = useMemo(
+    () => items.filter((i) => i.modality === 'bajo_pedido'),
+    [items]
+  );
+
+  const breakdown = useMemo(() => calculateCartBreakdown(items), [items]);
+
+  const value = useMemo<CartContextValue>(
+    () => ({
+      items,
+      inmediataItems,
+      bajoPedidoItems,
+      totalItems: breakdown.totalUnits,
+      totalUnits: breakdown.totalUnits,
+      subtotalInmediata: breakdown.totalInmediata,
+      subtotalBajoPedido: breakdown.totalBajoPedido,
+      payToday: breakdown.payToday,
+      balanceOnDelivery: breakdown.balanceOnDelivery,
+      hasPreorderItems: breakdown.hasPreorderItems,
+      isCartOpen,
+      stockWarning,
+      clearStockWarning,
+      openCart,
+      closeCart,
+      getItemQuantity,
+      addItem,
+      updateQuantity,
+      removeItem,
+      clearCart,
+    }),
+    [
+      items,
+      inmediataItems,
+      bajoPedidoItems,
+      breakdown,
+      isCartOpen,
+      stockWarning,
+      clearStockWarning,
+      openCart,
+      closeCart,
+      getItemQuantity,
+      addItem,
+      updateQuantity,
+      removeItem,
+      clearCart,
+    ]
+  );
+
+  return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
+}
+
+export function useCart(): CartContextValue {
+  const ctx = useContext(CartContext);
+  if (!ctx) {
+    throw new Error('useCart debe usarse dentro de CartProvider');
+  }
+  return ctx;
+}

@@ -1,0 +1,24 @@
+{
+  "name": "OVERLOCK — Catálogo Web",
+  "short_name": "OVERLOCK",
+  "description": "Vitrina digital Dark Editorial de franelas de caballero corte clásico en algodón peruano 20.1. Ciudad Bolívar, Venezuela.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0A0A0A",
+  "theme_color": "#0A0A0A",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/assets/emblema-circular.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/emblema-circular.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

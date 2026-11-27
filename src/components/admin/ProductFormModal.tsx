@@ -1,0 +1,742 @@
+import {
+  ArrowLeft,
+  ArrowRight,
+  ImagePlus,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react';
+import {
+  useEffect,
+  useState,
+  type ChangeEvent,
+  type DragEvent,
+  type FormEvent,
+} from 'react';
+import { generateSku } from '../../services/catalogService';
+import {
+  formatFileBytes,
+  imageStorage,
+  type ImageUploadProgress,
+} from '../../services/imageStorage';
+import {
+  SIZE_KEYS,
+  type Collection,
+  type Modality,
+  type Product,
+  type ProductInput,
+  type SizeKey,
+} from '../../types';
+
+interface ProductFormModalProps {
+  isOpen: boolean;
+  editingProduct: Product | null;
+  collections: Collection[];
+  existingProducts: Product[];
+  onClose: () => void;
+  onSave: (input: ProductInput, editingId?: string) => Promise<void>;
+}
+
+interface ImageEntry {
+  url: string;
+  savingsLabel?: string;
+}
+
+export function ProductFormModal({
+  isOpen,
+  editingProduct,
+  collections,
+  existingProducts,
+  onClose,
+  onSave,
+}: ProductFormModalProps) {
+  const [name, setName] = useState('');
+  const [sku, setSku] = useState('');
+  const [collectionId, setCollectionId] = useState('');
+  const [priceBcv, setPriceBcv] = useState('16');
+  const [modality, setModality] = useState<Modality>('inmediata');
+  const [isActive, setIsActive] = useState(true);
+  const [enabledSizes, setEnabledSizes] = useState<SizeKey[]>(['M', 'L']);
+  const [stockBySize, setStockBySize] = useState<Partial<Record<SizeKey, number>>>({
+    S: 0,
+    M: 1,
+    L: 1,
+    XL: 0,
+  });
+  const [preorderSizes, setPreorderSizes] = useState<
+    Partial<Record<SizeKey, boolean>>
+  >({
+    S: true,
+    M: true,
+    L: true,
+    XL: true,
+  });
+  const [images, setImages] = useState<ImageEntry[]>([]);
+  const [uploadProgress, setUploadProgress] =
+    useState<ImageUploadProgress | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setErrorMsg(null);
+    setUploadProgress(null);
+
+    if (editingProduct) {
+      setName(editingProduct.name);
+      setSku(editingProduct.sku);
+      setCollectionId(editingProduct.collection_id);
+      setPriceBcv(String(editingProduct.price_bcv));
+      setModality(editingProduct.modality);
+      setIsActive(editingProduct.is_active);
+      setEnabledSizes(
+        editingProduct.enabled_sizes.length > 0
+          ? editingProduct.enabled_sizes
+          : ['M', 'L']
+      );
+      setStockBySize({
+        S: editingProduct.stock_by_size?.S ?? 0,
+        M: editingProduct.stock_by_size?.M ?? 0,
+        L: editingProduct.stock_by_size?.L ?? 0,
+        XL: editingProduct.stock_by_size?.XL ?? 0,
+      });
+      setPreorderSizes({
+        S: editingProduct.preorder_sizes?.S ?? true,
+        M: editingProduct.preorder_sizes?.M ?? true,
+        L: editingProduct.preorder_sizes?.L ?? true,
+        XL: editingProduct.preorder_sizes?.XL ?? true,
+      });
+      setImages(editingProduct.images.map((url) => ({ url })));
+    } else {
+      setName('');
+      setSku('');
+      setCollectionId(collections[0]?.id ?? '');
+      setPriceBcv('16');
+      setModality('inmediata');
+      setIsActive(true);
+      setEnabledSizes(['M', 'L']);
+      setStockBySize({ S: 0, M: 2, L: 2, XL: 0 });
+      setPreorderSizes({ S: true, M: true, L: true, XL: true });
+      setImages([]);
+    }
+  }, [isOpen, editingProduct, collections]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !saving) onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, saving, onClose]);
+
+  if (!isOpen) return null;
+
+  const selectedCollection = collections.find((c) => c.id === collectionId);
+
+  const handleGenerateSku = () => {
+    const prefix = selectedCollection?.sku_prefix ?? 'OVR';
+    const otherSkus = existingProducts
+      .filter((p) => p.id !== editingProduct?.id)
+      .map((p) => p.sku);
+    const nextSku = generateSku(prefix, name || 'Modelo', otherSkus);
+    setSku(nextSku);
+    setErrorMsg(null);
+  };
+
+  const handleToggleSize = (size: SizeKey) => {
+    setEnabledSizes((prev) => {
+      const exists = prev.includes(size);
+      const next = exists
+        ? prev.filter((s) => s !== size)
+        : SIZE_KEYS.filter((s) => s === size || prev.includes(s));
+      return next;
+    });
+  };
+
+  const processFiles = async (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    const remainingSlots = 3 - images.length;
+    if (remainingSlots <= 0) {
+      setErrorMsg('Máximo 3 fotos por producto.');
+      return;
+    }
+
+    const filesToProcess = Array.from(fileList)
+      .filter((f) => f.type.startsWith('image/'))
+      .slice(0, remainingSlots);
+
+    if (filesToProcess.length === 0) {
+      setErrorMsg('Selecciona archivos de imagen válidos (JPG, PNG, WebP).');
+      return;
+    }
+
+    setErrorMsg(null);
+    for (const file of filesToProcess) {
+      try {
+        let lastProgress: ImageUploadProgress | null = null;
+        const url = await imageStorage.uploadImage(file, (prog) => {
+          lastProgress = prog;
+          setUploadProgress(prog);
+        });
+
+        const finalProg = lastProgress as ImageUploadProgress | null;
+        const savingsLabel =
+          finalProg?.compressedBytes !== undefined
+            ? `${formatFileBytes(finalProg.originalBytes)} → ${formatFileBytes(
+                finalProg.compressedBytes
+              )} WebP`
+            : 'WebP optimizada';
+
+        setImages((prev) => [...prev, { url, savingsLabel }].slice(0, 3));
+      } catch (err) {
+        setErrorMsg(
+          err instanceof Error
+            ? err.message
+            : 'No se pudo procesar o subir la imagen.'
+        );
+      } finally {
+        setUploadProgress(null);
+      }
+    }
+  };
+
+  const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+    void processFiles(e.target.files);
+    e.target.value = '';
+  };
+
+  const handleDrop = (e: DragEvent<HTMLLabelElement>) => {
+    e.preventDefault();
+    setIsDragging(false);
+    void processFiles(e.dataTransfer.files);
+  };
+
+  const moveImage = (index: number, direction: -1 | 1) => {
+    const target = index + direction;
+    if (target < 0 || target >= images.length) return;
+    setImages((prev) => {
+      const next = [...prev];
+      const temp = next[index];
+      next[index] = next[target];
+      next[target] = temp;
+      return next;
+    });
+  };
+
+  const removeImage = (index: number) => {
+    setImages((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const cleanName = name.trim();
+    const cleanSku = sku.trim().toUpperCase();
+    const numericPrice = Number(priceBcv);
+
+    if (!cleanName) {
+      setErrorMsg('El nombre del producto es obligatorio.');
+      return;
+    }
+    if (!collectionId) {
+      setErrorMsg('Selecciona una colección.');
+      return;
+    }
+    if (!cleanSku) {
+      setErrorMsg('Ingresa o genera un código SKU.');
+      return;
+    }
+
+    const duplicateSku = existingProducts.some(
+      (p) =>
+        p.id !== editingProduct?.id &&
+        p.sku.trim().toUpperCase() === cleanSku
+    );
+    if (duplicateSku) {
+      setErrorMsg(`El SKU "${cleanSku}" ya está en uso por otro producto.`);
+      return;
+    }
+
+    if (!Number.isFinite(numericPrice) || numericPrice <= 0) {
+      setErrorMsg('El precio en $ BCV debe ser mayor a 0.');
+      return;
+    }
+
+    if (enabledSizes.length === 0) {
+      setErrorMsg('Habilita al menos una talla (S, M, L o XL).');
+      return;
+    }
+
+    if (images.length === 0) {
+      setErrorMsg('Sube al menos 1 imagen del producto.');
+      return;
+    }
+
+    const sanitizedStock: Partial<Record<SizeKey, number>> = {};
+    const sanitizedPreorder: Partial<Record<SizeKey, boolean>> = {};
+    for (const sz of enabledSizes) {
+      sanitizedStock[sz] = Math.max(0, Math.floor(Number(stockBySize[sz] ?? 0)));
+      sanitizedPreorder[sz] = preorderSizes[sz] !== false;
+    }
+
+    const payload: ProductInput = {
+      name: cleanName,
+      sku: cleanSku,
+      collection_id: collectionId,
+      price_bcv: Number(numericPrice.toFixed(2)),
+      modality,
+      images: images.map((img) => img.url),
+      enabled_sizes: enabledSizes,
+      stock_by_size: sanitizedStock,
+      preorder_sizes: sanitizedPreorder,
+      is_active: isActive,
+    };
+
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      await onSave(payload, editingProduct?.id);
+      onClose();
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Error al guardar el producto.'
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={editingProduct ? 'Editar producto' : 'Nuevo producto'}
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/85 backdrop-blur-sm sm:p-4"
+      onClick={() => {
+        if (!saving) onClose();
+      }}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full h-[94dvh] sm:h-auto sm:max-h-[92vh] sm:max-w-2xl bg-bg-primary border border-border-subtle rounded-t-2xl sm:rounded-2xl flex flex-col overflow-hidden shadow-2xl"
+      >
+        {/* Header */}
+        <div className="shrink-0 h-14 px-4 sm:px-6 border-b border-border-subtle flex items-center justify-between">
+          <h2 className="font-display font-extrabold text-base uppercase tracking-tight text-text-primary">
+            {editingProduct ? 'Editar Prenda' : 'Nueva Prenda'}
+          </h2>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={onClose}
+            aria-label="Cerrar formulario"
+            className="p-1.5 rounded-xl bg-bg-surface border border-border-subtle text-text-secondary hover:text-text-primary"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Form Body */}
+        <form
+          onSubmit={handleSubmit}
+          className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-5"
+        >
+          {/* Nombre + Colección */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div className="space-y-1.5">
+              <label
+                htmlFor="prod-name"
+                className="block font-display font-bold text-[11px] uppercase tracking-wider text-text-secondary"
+              >
+                Nombre del modelo *
+              </label>
+              <input
+                id="prod-name"
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Ej. Franela Ferrari Roja"
+                className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-bg-surface border border-border-subtle text-base sm:text-sm text-text-primary placeholder:text-text-secondary/45 focus:outline-none focus:border-accent-sand/60"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="prod-collection"
+                className="block font-display font-bold text-[11px] uppercase tracking-wider text-text-secondary"
+              >
+                Colección *
+              </label>
+              <select
+                id="prod-collection"
+                value={collectionId}
+                onChange={(e) => setCollectionId(e.target.value)}
+                className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-bg-surface border border-border-subtle text-base sm:text-sm text-text-primary focus:outline-none focus:border-accent-sand/60"
+              >
+                {collections.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} ({c.sku_prefix})
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* SKU + Precio + Modalidad */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+            <div className="sm:col-span-2 space-y-1.5">
+              <label
+                htmlFor="prod-sku"
+                className="block font-display font-bold text-[11px] uppercase tracking-wider text-text-secondary"
+              >
+                Código SKU *
+              </label>
+              <div className="flex gap-2">
+                <input
+                  id="prod-sku"
+                  type="text"
+                  value={sku}
+                  onChange={(e) => setSku(e.target.value.toUpperCase())}
+                  placeholder="F1-FER-01"
+                  className="flex-1 min-h-[40px] px-3 py-2 rounded-xl bg-bg-surface border border-border-subtle text-base sm:text-sm text-text-primary uppercase tabular-nums-data focus:outline-none focus:border-accent-sand/60"
+                />
+                <button
+                  type="button"
+                  onClick={handleGenerateSku}
+                  className="shrink-0 inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-xl bg-bg-elevated border border-accent-sand/40 text-accent-sand font-display font-bold uppercase tracking-wider text-[11px] hover:bg-accent-sand hover:text-accent-ink transition-colors"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Generar SKU</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="prod-price"
+                className="block font-display font-bold text-[11px] uppercase tracking-wider text-text-secondary"
+              >
+                Precio ($ BCV) *
+              </label>
+              <input
+                id="prod-price"
+                type="number"
+                step="0.01"
+                min="1"
+                value={priceBcv}
+                onChange={(e) => setPriceBcv(e.target.value)}
+                className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-bg-surface border border-border-subtle text-base sm:text-sm text-text-primary tabular-nums-data focus:outline-none focus:border-accent-sand/60"
+              />
+            </div>
+          </div>
+
+          {/* Modalidad + Visibilidad */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div className="space-y-1.5">
+              <span className="block font-display font-bold text-[11px] uppercase tracking-wider text-text-secondary">
+                Modalidad
+              </span>
+              <div className="grid grid-cols-2 gap-2">
+                {(['inmediata', 'bajo_pedido'] as const).map((mod) => {
+                  const active = modality === mod;
+                  return (
+                    <button
+                      key={mod}
+                      type="button"
+                      onClick={() => setModality(mod)}
+                      className={`min-h-[38px] px-3 rounded-xl border text-xs font-display font-bold uppercase tracking-wider transition-colors ${
+                        active
+                          ? 'bg-accent-sand border-accent-sand text-accent-ink'
+                          : 'bg-bg-surface border-border-subtle text-text-secondary hover:text-text-primary'
+                      }`}
+                    >
+                      {mod === 'inmediata' ? 'Inmediata' : 'Bajo Pedido'}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <span className="block font-display font-bold text-[11px] uppercase tracking-wider text-text-secondary">
+                Visibilidad en catálogo
+              </span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={isActive}
+                onClick={() => setIsActive((v) => !v)}
+                className={`w-full min-h-[38px] px-3 rounded-xl border flex items-center justify-between text-xs font-medium transition-colors ${
+                  isActive
+                    ? 'bg-status-inmediata-bg border-status-inmediata/40 text-status-inmediata-text'
+                    : 'bg-bg-surface border-border-subtle text-text-secondary'
+                }`}
+              >
+                <span>
+                  {isActive ? 'Visible en la tienda pública' : 'Oculto (Borrador)'}
+                </span>
+                <span className="font-display font-bold uppercase text-[10px]">
+                  {isActive ? 'ON' : 'OFF'}
+                </span>
+              </button>
+            </div>
+          </div>
+
+          {/* Selector de Tallas Flexibles + Inventario */}
+          <div className="p-3.5 rounded-xl bg-bg-surface border border-border-subtle space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="font-display font-bold text-[11px] uppercase tracking-wider text-text-primary">
+                Tallas habilitadas *
+              </span>
+              <span className="text-[11px] text-text-secondary">
+                Por defecto M y L
+              </span>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              {SIZE_KEYS.map((sz) => {
+                const enabled = enabledSizes.includes(sz);
+                return (
+                  <button
+                    key={sz}
+                    type="button"
+                    onClick={() => handleToggleSize(sz)}
+                    className={`min-w-[48px] h-9 px-3 rounded-xl border font-display font-bold text-xs transition-colors ${
+                      enabled
+                        ? 'bg-accent-sand border-accent-sand text-accent-ink'
+                        : 'bg-bg-primary border-border-subtle text-text-secondary hover:text-text-primary'
+                    }`}
+                  >
+                    {sz}
+                  </button>
+                );
+              })}
+            </div>
+
+            {enabledSizes.length > 0 && (
+              <div className="pt-2 border-t border-border-subtle space-y-2.5">
+                {modality === 'inmediata' && (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {enabledSizes.map((sz) => (
+                      <div key={sz} className="space-y-1">
+                        <label
+                          htmlFor={`stock-${sz}`}
+                          className="block text-[10px] font-display font-bold uppercase text-text-secondary"
+                        >
+                          Stock {sz}
+                        </label>
+                        <input
+                          id={`stock-${sz}`}
+                          type="number"
+                          min="0"
+                          value={stockBySize[sz] ?? 0}
+                          onChange={(e) =>
+                            setStockBySize((prev) => ({
+                              ...prev,
+                              [sz]: Math.max(0, Number(e.target.value || 0)),
+                            }))
+                          }
+                          className="w-full h-9 px-2.5 rounded-xl bg-bg-primary border border-border-subtle text-sm text-text-primary tabular-nums-data focus:outline-none focus:border-accent-sand/60"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="space-y-1.5">
+                  <span className="block text-[10px] font-display font-bold uppercase tracking-wider text-text-secondary">
+                    Disponibilidad Bajo Pedido (50% abono / si se agota)
+                  </span>
+                  <div className="flex flex-wrap gap-2">
+                    {enabledSizes.map((sz) => {
+                      const active = preorderSizes[sz] !== false;
+                      return (
+                        <button
+                          key={sz}
+                          type="button"
+                          onClick={() =>
+                            setPreorderSizes((prev) => ({
+                              ...prev,
+                              [sz]: !active,
+                            }))
+                          }
+                          className={`px-2.5 py-1 rounded-xl border text-[11px] font-medium transition-colors ${
+                            active
+                              ? 'bg-accent-sand/15 border-accent-sand/40 text-accent-sand'
+                              : 'bg-bg-primary border-border-subtle text-text-secondary/50 line-through'
+                          }`}
+                        >
+                          {sz}: {active ? 'Disponible' : 'No'}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Gestor de Imágenes (1 a 3 fotos) con compresión WebP */}
+          <div className="p-3.5 rounded-xl bg-bg-surface border border-border-subtle space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-display font-bold text-[11px] uppercase tracking-wider text-text-primary">
+                Imágenes ({images.length}/3) *
+              </span>
+              <span className="text-[10px] text-text-secondary">
+                Compresión automática WebP &lt; 120 KB
+              </span>
+            </div>
+
+            {images.length > 0 && (
+              <div className="grid grid-cols-3 gap-2.5">
+                {images.map((img, idx) => (
+                  <div
+                    key={`${img.url.slice(0, 32)}-${idx}`}
+                    className="relative rounded-lg overflow-hidden bg-bg-primary border border-border-subtle flex flex-col"
+                  >
+                    <div className="relative aspect-[4/5] w-full overflow-hidden">
+                      <img
+                        src={img.url}
+                        alt={`Vista ${idx + 1}`}
+                        className="w-full h-full object-cover"
+                      />
+                      {idx === 0 && (
+                        <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-accent-sand text-accent-ink font-display font-bold text-[9px] uppercase">
+                          Portada
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => removeImage(idx)}
+                        aria-label={`Eliminar imagen ${idx + 1}`}
+                        className="absolute top-1.5 right-1.5 p-1 rounded-xl bg-black/75 text-text-primary hover:text-status-agotado-text"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
+
+                    <div className="p-1.5 flex items-center justify-between gap-1 border-t border-border-subtle">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => moveImage(idx, -1)}
+                        aria-label="Mover a la izquierda"
+                        className="p-1 text-text-secondary hover:text-text-primary disabled:opacity-25"
+                      >
+                        <ArrowLeft className="w-3 h-3" />
+                      </button>
+                      <span className="text-[9px] text-status-inmediata-text truncate text-center tabular-nums-data">
+                        {img.savingsLabel ?? `#${idx + 1}`}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={idx === images.length - 1}
+                        onClick={() => moveImage(idx, 1)}
+                        aria-label="Mover a la derecha"
+                        className="p-1 text-text-secondary hover:text-text-primary disabled:opacity-25"
+                      >
+                        <ArrowRight className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {uploadProgress && (
+              <div className="space-y-1.5 p-2.5 rounded-lg bg-bg-primary border border-accent-sand/30">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="text-accent-sand font-medium">
+                    {uploadProgress.stage === 'compressing'
+                      ? 'Comprimiendo a WebP (<120 KB)...'
+                      : 'Subiendo imagen optimizada...'}
+                  </span>
+                  <span className="text-text-secondary tabular-nums-data">
+                    {uploadProgress.compressedBytes !== undefined
+                      ? `${formatFileBytes(
+                          uploadProgress.originalBytes
+                        )} → ${formatFileBytes(
+                          uploadProgress.compressedBytes
+                        )} WebP`
+                      : `${uploadProgress.percent}%`}
+                  </span>
+                </div>
+                <div className="w-full h-1.5 rounded-full bg-bg-elevated overflow-hidden">
+                  <div
+                    className="h-full bg-accent-sand transition-all duration-200"
+                    style={{ width: `${uploadProgress.percent}%` }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {images.length < 3 && (
+              <label
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setIsDragging(true);
+                }}
+                onDragLeave={() => setIsDragging(false)}
+                onDrop={handleDrop}
+                className={`flex flex-col items-center justify-center gap-1.5 p-4 rounded-lg border border-dashed cursor-pointer transition-colors ${
+                  isDragging
+                    ? 'border-accent-sand bg-accent-sand/10'
+                    : 'border-border-subtle bg-bg-primary/60 hover:border-accent-sand/50'
+                }`}
+              >
+                <ImagePlus className="w-5 h-5 text-accent-sand" />
+                <span className="text-xs font-medium text-text-primary">
+                  Toca para elegir o arrastra hasta {3 - images.length}{' '}
+                  {3 - images.length === 1 ? 'foto' : 'fotos'}
+                </span>
+                <span className="text-[10px] text-text-secondary">
+                  Se optimizan automáticamente a WebP en tu navegador
+                </span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  onChange={handleFileChange}
+                  className="sr-only"
+                />
+              </label>
+            )}
+          </div>
+
+          {errorMsg && (
+            <p
+              role="alert"
+              className="text-xs text-status-agotado-text bg-status-agotado-bg border border-status-agotado/40 rounded-xl px-3 py-2"
+            >
+              {errorMsg}
+            </p>
+          )}
+
+          {/* Footer Buttons */}
+          <div className="pt-2 border-t border-border-subtle flex items-center justify-end gap-2.5">
+            <button
+              type="button"
+              disabled={saving}
+              onClick={onClose}
+              className="min-h-[40px] px-4 rounded-xl bg-bg-surface border border-border-subtle text-xs font-medium text-text-secondary hover:text-text-primary"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={saving || Boolean(uploadProgress)}
+              className="min-h-[40px] px-5 rounded-xl bg-accent-sand text-accent-ink font-display font-extrabold uppercase tracking-wider text-xs hover:opacity-95 disabled:opacity-50"
+            >
+              {saving
+                ? 'Guardando...'
+                : editingProduct
+                  ? 'Guardar cambios'
+                  : 'Crear prenda'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

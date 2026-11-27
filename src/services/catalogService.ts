@@ -1,0 +1,334 @@
+import { isMockMode, mockStorage, supabase } from '../lib/supabase';
+import type {
+  Collection,
+  CollectionInput,
+  Product,
+  ProductInput,
+  StoreConfig,
+  StoreConfigInput,
+} from '../types';
+
+const GARMENT_PREFIX_STOPWORDS = new Set([
+  'franela',
+  'franelas',
+  'camisa',
+  'camiseta',
+  'polera',
+  'playera',
+  'tshirt',
+  't-shirt',
+  'tee',
+]);
+
+/**
+ * Determina si una prenda de Entrega Inmediata está completamente agotada
+ * en todas sus tallas habilitadas.
+ */
+export function isProductSoldOut(product: Product): boolean {
+  if (product.modality !== 'inmediata') return false;
+  if (!product.enabled_sizes || product.enabled_sizes.length === 0) return true;
+  return product.enabled_sizes.every(
+    (size) => Number(product.stock_by_size?.[size] ?? 0) <= 0
+  );
+}
+
+/**
+ * Ordena productos moviendo los de Entrega Inmediata agotados al final,
+ * preservando el orden relativo de los disponibles y de Bajo Pedido.
+ */
+export function sortProductsWithSoldOutLast(products: Product[]): Product[] {
+  const available: Product[] = [];
+  const soldOut: Product[] = [];
+
+  for (const product of products) {
+    if (isProductSoldOut(product)) {
+      soldOut.push(product);
+    } else {
+      available.push(product);
+    }
+  }
+
+  return [...available, ...soldOut];
+}
+
+/**
+ * Genera un SKU único con el formato [PREFIJO]-[3_LETRAS]-[CORRELATIVO]
+ * (ej. F1-FER-01, MLB-PIR-02).
+ */
+export function generateSku(
+  prefix: string,
+  name: string,
+  existingSkus: string[]
+): string {
+  const cleanPrefix = prefix
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9]/g, '')
+    .toUpperCase() || 'OVR';
+
+  const words = name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+
+  const meaningfulWords = words.filter(
+    (word) => !GARMENT_PREFIX_STOPWORDS.has(word.toLowerCase())
+  );
+  const sourceText = (meaningfulWords.length > 0 ? meaningfulWords : words)
+    .join('')
+    .replace(/[^a-zA-Z0-9]/g, '')
+    .toUpperCase();
+
+  const threeLetters = sourceText.slice(0, 3).padEnd(3, 'X');
+  const baseCode = `${cleanPrefix}-${threeLetters}`;
+
+  const existingSet = new Set(existingSkus.map((s) => s.trim().toUpperCase()));
+  let counter = 1;
+  while (counter < 1000) {
+    const candidate = `${baseCode}-${String(counter).padStart(2, '0')}`;
+    if (!existingSet.has(candidate)) {
+      return candidate;
+    }
+    counter += 1;
+  }
+
+  return `${baseCode}-${Date.now().toString().slice(-3)}`;
+}
+
+// ============================================================================
+// Lecturas públicas (Storefront)
+// ============================================================================
+
+export async function getActiveCollections(): Promise<Collection[]> {
+  if (isMockMode || !supabase) {
+    return mockStorage
+      .getCollections()
+      .filter((c) => c.is_active)
+      .sort((a, b) => a.display_order - b.display_order);
+  }
+
+  const { data, error } = await supabase
+    .from('collections')
+    .select('*')
+    .eq('is_active', true)
+    .order('display_order', { ascending: true });
+
+  if (error) throw error;
+  return (data ?? []) as Collection[];
+}
+
+export async function getActiveProducts(): Promise<Product[]> {
+  if (isMockMode || !supabase) {
+    const active = mockStorage.getProducts().filter((p) => p.is_active);
+    return sortProductsWithSoldOutLast(active);
+  }
+
+  const { data, error } = await supabase
+    .from('products')
+    .select('*')
+    .eq('is_active', true)
+    .order('created_at', { ascending: false });
+
+  if (error) throw error;
+  return sortProductsWithSoldOutLast((data ?? []) as Product[]);
+}
+
+export async function getStoreConfig(): Promise<StoreConfig> {
+  if (isMockMode || !supabase) {
+    return mockStorage.getStoreConfig();
+  }
+
+  const { data, error } = await supabase
+    .from('store_config')
+    .select('*')
+    .eq('id', 1)
+    .single();
+
+  if (error) throw error;
+  return data as StoreConfig;
+}
+
+// ============================================================================
+// CRUD Administrativo (/admin)
+// ============================================================================
+
+export async function getAllCollections(): Promise<Collection[]> {
+  if (isMockMode || !supabase) {
+    return mockStorage
+      .getCollections()
+      .sort((a, b) => a.display_order - b.display_order);
+  }
+
+  const { data, error } = await supabase
+    .from('collections')
+    .select('*')
+    .order('display_order', { ascending: true });
+
+  if (error) throw error;
+  return (data ?? []) as Collection[];
+}
+
+export async function createCollection(
+  input: CollectionInput
+): Promise<Collection> {
+  if (isMockMode || !supabase) {
+    const collections = mockStorage.getCollections();
+    const created: Collection = {
+      ...input,
+      id: `col-${crypto.randomUUID()}`,
+      created_at: new Date().toISOString(),
+    };
+    mockStorage.saveCollections([...collections, created]);
+    return created;
+  }
+
+  const { data, error } = await supabase
+    .from('collections')
+    .insert(input)
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data as Collection;
+}
+
+export async function updateCollection(
+  id: string,
+  updates: Partial<CollectionInput>
+): Promise<Collection> {
+  if (isMockMode || !supabase) {
+    const collections = mockStorage.getCollections();
+    const index = collections.findIndex((c) => c.id === id);
+    if (index === -1) throw new Error('Colección no encontrada');
+    const updated: Collection = { ...collections[index], ...updates };
+    collections[index] = updated;
+    mockStorage.saveCollections(collections);
+    return updated;
+  }
+
+  const { data, error } = await supabase
+    .from('collections')
+    .update(updates)
+    .eq('id', id)
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data as Collection;
+}
+
+export async function deleteCollection(id: string): Promise<void> {
+  if (isMockMode || !supabase) {
+    const collections = mockStorage.getCollections().filter((c) => c.id !== id);
+    mockStorage.saveCollections(collections);
+    return;
+  }
+
+  const { error } = await supabase.from('collections').delete().eq('id', id);
+  if (error) throw error;
+}
+
+export async function getAllProducts(): Promise<Product[]> {
+  if (isMockMode || !supabase) {
+    return mockStorage.getProducts();
+  }
+
+  const { data, error } = await supabase
+    .from('products')
+    .select('*')
+    .order('created_at', { ascending: false });
+
+  if (error) throw error;
+  return (data ?? []) as Product[];
+}
+
+export async function createProduct(input: ProductInput): Promise<Product> {
+  if (isMockMode || !supabase) {
+    const products = mockStorage.getProducts();
+    const now = new Date().toISOString();
+    const created: Product = {
+      ...input,
+      id: `prod-${crypto.randomUUID()}`,
+      created_at: now,
+      updated_at: now,
+    };
+    mockStorage.saveProducts([created, ...products]);
+    return created;
+  }
+
+  const { data, error } = await supabase
+    .from('products')
+    .insert(input)
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data as Product;
+}
+
+export async function updateProduct(
+  id: string,
+  updates: Partial<ProductInput>
+): Promise<Product> {
+  if (isMockMode || !supabase) {
+    const products = mockStorage.getProducts();
+    const index = products.findIndex((p) => p.id === id);
+    if (index === -1) throw new Error('Producto no encontrado');
+    const updated: Product = {
+      ...products[index],
+      ...updates,
+      updated_at: new Date().toISOString(),
+    };
+    products[index] = updated;
+    mockStorage.saveProducts(products);
+    return updated;
+  }
+
+  const { data, error } = await supabase
+    .from('products')
+    .update(updates)
+    .eq('id', id)
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data as Product;
+}
+
+export async function deleteProduct(id: string): Promise<void> {
+  if (isMockMode || !supabase) {
+    const products = mockStorage.getProducts().filter((p) => p.id !== id);
+    mockStorage.saveProducts(products);
+    return;
+  }
+
+  const { error } = await supabase.from('products').delete().eq('id', id);
+  if (error) throw error;
+}
+
+export async function updateStoreConfig(
+  updates: Partial<StoreConfigInput>
+): Promise<StoreConfig> {
+  if (isMockMode || !supabase) {
+    const current = mockStorage.getStoreConfig();
+    const updated: StoreConfig = {
+      ...current,
+      ...updates,
+      updated_at: new Date().toISOString(),
+    };
+    mockStorage.saveStoreConfig(updated);
+    return updated;
+  }
+
+  const { data, error } = await supabase
+    .from('store_config')
+    .update(updates)
+    .eq('id', 1)
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data as StoreConfig;
+}
