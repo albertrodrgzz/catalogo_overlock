@@ -1,57 +1,59 @@
-# Guía de Despliegue — OVERLOCK Web Catalog ($0/mes)
+# Guía de Despliegue y Producción — OVERLOCK Web Catalog ($0/mes)
 
-Esta guía resume los 4 pasos para llevar **OVERLOCK** a producción con costo operativo **$0/mes** usando Supabase (PostgreSQL + Auth + Storage), Cloudflare Pages (o Vercel) y cron-job.org.
-
----
-
-## 1. Base de Datos y Administrador Único (Supabase)
-
-1. Crea un proyecto gratuito en [supabase.com](https://supabase.com).
-2. Ve a **SQL Editor → New query**, pega el contenido de [`supabase/schema.sql`](./supabase/schema.sql) y ejecuta (**Run**).
-3. Abre una nueva consulta en el **SQL Editor**, pega [`supabase/seed.sql`](./supabase/seed.sql) y ejecuta (**Run**) para cargar las 7 colecciones, `store_config` inicial y prendas de prueba.
-4. Ve a **Authentication → Users → Add user → Create new user** y crea el único usuario administrador con su correo y contraseña. Ese acceso te permitirá entrar a `/admin/login`.
+Documentación de la arquitectura en producción desplegada con costo operativo **$0/mes** sobre **Cloudflare Pages**, **Supabase** (PostgreSQL + Auth + Storage) y **cron-job.org**.
 
 ---
 
-## 2. Almacenamiento de Imágenes (Supabase Storage)
+## 1. Dominios de Producción
 
-1. En tu proyecto de Supabase, ve a **Storage → New bucket**.
-2. Crea el bucket con el nombre exacto **`products`** y marca la casilla **Public bucket** (`ON`).
-3. En **Storage → Policies** (para el bucket `products`), asegúrate de permitir:
-   - **Lectura pública (`SELECT`)** para `anon` y `authenticated`.
-   - **Subida, actualización y borrado (`INSERT`, `UPDATE`, `DELETE`)** únicamente para `authenticated`.
-4. Desde `/admin/productos`, todas las fotos se comprimen automáticamente en el navegador a **WebP (`< 120 KB`)** antes de subirse al bucket `products`.
+- **Storefront público:** `https://overlock-store.pages.dev`
+- **Panel Administrativo:** `https://overlock-store.pages.dev/admin/login`
+
+Las rutas SPA (`/admin`, `/admin/login`) están cubiertas por [`public/_redirects`](./public/_redirects) (`/* /index.html 200`) en Cloudflare Pages.
 
 ---
 
-## 3. Variables de Entorno y Hosting SPA (Cloudflare Pages / Vercel)
+## 2. Base de Datos y Administrador Único (Supabase)
 
-Conecta tu repositorio en **Cloudflare Pages** (recomendado: ancho de banda gratuito ilimitado) o **Vercel**:
+1. En el proyecto de Supabase (`nhqexkxxypsujyaqgwat`), el esquema y datos iniciales corresponden a:
+   - [`supabase/schema.sql`](./supabase/schema.sql) (tablas `collections`, `products`, `analytics_events`, `store_config`, índices, triggers y políticas RLS).
+   - [`supabase/seed.sql`](./supabase/seed.sql) (7 colecciones oficiales, configuración inicial y prendas base).
+2. El acceso administrativo único se gestiona desde **Authentication → Users** en Supabase (correo/contraseña).
+
+---
+
+## 3. Almacenamiento de Imágenes (Supabase Storage)
+
+- Las imágenes se comprimen automáticamente en el navegador dentro de `/admin/productos` a formato **WebP (`< 120 KB`, máx. `1200px`)** mediante `browser-image-compression` antes de enviarse.
+- Se alojan en **Supabase Storage** dentro del bucket público **`products`** (`src/services/imageStorage.ts` → `SupabaseStorageProvider`), con políticas RLS configuradas para:
+  - **Lectura pública (`SELECT`):** `anon` y `authenticated`.
+  - **Subida, actualización y borrado (`INSERT`, `UPDATE`, `DELETE`):** exclusivamente `authenticated`.
+
+---
+
+## 4. Variables de Entorno en Cloudflare Pages
+
 - **Build command:** `npm run build`
 - **Build output directory:** `dist`
-- Las rutas SPA (`/admin`, `/admin/login`) ya están cubiertas por [`public/_redirects`](./public/_redirects) (Cloudflare Pages) y [`vercel.json`](./vercel.json) (Vercel).
 
-Carga estas variables de entorno exactas en el panel de tu hosting:
+Variables activas configuradas en **Cloudflare Pages → Settings → Environment variables**:
 
 ```env
-VITE_SUPABASE_URL=https://tu-proyecto.supabase.co
-VITE_SUPABASE_ANON_KEY=tu-anon-key-de-supabase
+VITE_USE_MOCK=false
+VITE_SUPABASE_URL=https://nhqexkxxypsujyaqgwat.supabase.co
+VITE_SUPABASE_ANON_KEY=<tu-anon-key-de-supabase>
 ```
 
 ---
 
-## 4. Mantener Supabase Activo (Ping cada 3 días)
+## 5. Mantenimiento Anti-Pausa (`cron-job.org`)
 
-El plan gratuito de Supabase pausa la base de datos tras 7 días sin actividad. Configura un monitor gratuito en [cron-job.org](https://cron-job.org):
+Para evitar la pausa automática del plan gratuito de Supabase tras 7 días de inactividad, está configurada una tarea programada cada **3 días** (`0 9 */3 * *`) en [cron-job.org](https://cron-job.org):
 
-1. Crea un nuevo cronjob cada **3 días** (`0 9 */3 * *`).
-2. **URL:**
-   ```text
-   https://tu-proyecto.supabase.co/rest/v1/store_config?select=id&limit=1
-   ```
-3. **Method:** `GET`
-4. **Headers:**
-   - `apikey`: `tu-anon-key-de-supabase`
-   - `Authorization`: `Bearer tu-anon-key-de-supabase`
-
-Con esto el catálogo y el panel `/admin` permanecerán activos de forma continua sin costo mensual.
+- **Method:** `GET`
+- **URL:**
+  ```text
+  https://nhqexkxxypsujyaqgwat.supabase.co/rest/v1/store_config?select=id
+  ```
+- **Header requerido:**
+  - `apikey`: `<tu-anon-key-de-supabase>`
