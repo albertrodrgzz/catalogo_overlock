@@ -9,7 +9,11 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { getCartLineId, useCart } from '../../context/CartContext';
+import {
+  getCartLineId,
+  MAX_RETAIL_ON_DEMAND,
+  useCart,
+} from '../../context/CartContext';
 import { trackWhatsappCheckout } from '../../services/analyticsService';
 import {
   DELIVERY_METHODS,
@@ -21,7 +25,11 @@ import {
 } from '../../types';
 import { formatPriceBcv } from '../../utils/formatters';
 import { IOS_EASE } from '../../utils/motion';
-import { buildWhatsappOrderUrl, openWhatsappUrl } from '../../utils/whatsapp';
+import {
+  buildWhatsappOrderUrl,
+  buildWholesaleWhatsappUrl,
+  openWhatsappUrl,
+} from '../../utils/whatsapp';
 
 interface CartDrawerProps {
   storeConfig: StoreConfig | null;
@@ -29,6 +37,7 @@ interface CartDrawerProps {
 
 interface CartLineCardProps {
   item: CartItem;
+  isAtMaxLimit: boolean;
   onIncrement: () => void;
   onDecrement: () => void;
   onRemove: () => void;
@@ -36,6 +45,7 @@ interface CartLineCardProps {
 
 function CartLineCard({
   item,
+  isAtMaxLimit,
   onIncrement,
   onDecrement,
   onRemove,
@@ -101,13 +111,10 @@ function CartLineCard({
             </span>
             <button
               type="button"
+              disabled={isAtMaxLimit}
               onClick={onIncrement}
               aria-label="Sumar unidad"
-              className={`w-11 h-full flex items-center justify-center transition-colors active:bg-bg-elevated ${
-                isAtMaxStock
-                  ? 'text-text-secondary/35 cursor-not-allowed'
-                  : 'text-text-secondary hover:text-text-primary'
-              }`}
+              className="w-11 h-full flex items-center justify-center text-text-secondary hover:text-text-primary transition-colors active:bg-bg-elevated disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-text-secondary"
             >
               <Plus className="w-3.5 h-3.5" />
             </button>
@@ -124,6 +131,12 @@ function CartLineCard({
             )}
           </div>
         </div>
+
+        {isAtMaxStock && item.max_stock !== null && (
+          <p className="text-[10px] text-accent-sand/90 tabular-nums-data">
+            Stock máximo disponible ({item.max_stock} unid.)
+          </p>
+        )}
       </div>
     </m.div>
   );
@@ -134,6 +147,7 @@ export function CartDrawer({ storeConfig }: CartDrawerProps) {
     items,
     inmediataItems,
     bajoPedidoItems,
+    bajoPedidoUnits,
     totalItems,
     subtotalInmediata,
     subtotalBajoPedido,
@@ -294,6 +308,10 @@ export function CartDrawer({ storeConfig }: CartDrawerProps) {
                             item.modality
                           )}
                           item={item}
+                          isAtMaxLimit={
+                            item.max_stock !== null &&
+                            item.quantity >= item.max_stock
+                          }
                           onIncrement={() =>
                             updateQuantity(
                               item.productId,
@@ -336,6 +354,7 @@ export function CartDrawer({ storeConfig }: CartDrawerProps) {
                             item.modality
                           )}
                           item={item}
+                          isAtMaxLimit={bajoPedidoUnits >= MAX_RETAIL_ON_DEMAND}
                           onIncrement={() =>
                             updateQuantity(
                               item.productId,
@@ -359,6 +378,26 @@ export function CartDrawer({ storeConfig }: CartDrawerProps) {
                       ))}
                     </AnimatePresence>
                   </div>
+
+                  {bajoPedidoUnits >= MAX_RETAIL_ON_DEMAND && (
+                    <div className="bg-[#141414] border border-[#262626] rounded-xl p-3 text-xs space-y-2">
+                      <p className="text-text-secondary leading-relaxed">
+                        Límite de compra detal alcanzado (máx.{' '}
+                        {MAX_RETAIL_ON_DEMAND} prendas). ¿Buscas 12 o más
+                        unidades?
+                      </p>
+                      <a
+                        href={buildWholesaleWhatsappUrl(
+                          storeConfig?.whatsapp_number ?? ''
+                        )}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 font-display font-bold text-accent-sand hover:underline"
+                      >
+                        <span>Cotizar pedido al mayor por WhatsApp →</span>
+                      </a>
+                    </div>
+                  )}
                 </section>
               )}
 

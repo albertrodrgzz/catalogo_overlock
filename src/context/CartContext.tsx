@@ -13,6 +13,8 @@ import { calculateCartBreakdown } from '../utils/formatters';
 
 const CART_STORAGE_KEY = 'overlock_cart_v1';
 
+export const MAX_RETAIL_ON_DEMAND = 11;
+
 export function getCartLineId(
   productId: string,
   size: SizeKey,
@@ -58,7 +60,31 @@ function readInitialCart(): CartItem[] {
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter(isValidCartItem);
+
+    const valid = parsed.filter(isValidCartItem);
+    let preorderAccum = 0;
+    const clamped: CartItem[] = [];
+
+    for (const item of valid) {
+      if (item.modality === 'inmediata') {
+        const qty =
+          item.max_stock !== null
+            ? Math.min(item.quantity, Math.max(0, item.max_stock))
+            : item.quantity;
+        if (qty >= 1) {
+          clamped.push({ ...item, quantity: qty });
+        }
+      } else {
+        const remaining = Math.max(0, MAX_RETAIL_ON_DEMAND - preorderAccum);
+        const qty = Math.min(item.quantity, remaining);
+        if (qty >= 1) {
+          preorderAccum += qty;
+          clamped.push({ ...item, quantity: qty });
+        }
+      }
+    }
+
+    return clamped;
   } catch {
     return [];
   }
@@ -68,6 +94,7 @@ interface CartContextValue {
   items: CartItem[];
   inmediataItems: CartItem[];
   bajoPedidoItems: CartItem[];
+  bajoPedidoUnits: number;
   totalItems: number;
   totalUnits: number;
   subtotalInmediata: number;
@@ -162,43 +189,71 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
       const targetLineId = getCartLineId(product.id, size, modality);
       let added = false;
-      let hitMax = false;
+      let hitStockMax = false;
+      let hitPreorderCap = false;
 
       setItems((prev) => {
+        const currentPreorderTotal = prev
+          .filter((i) => i.modality === 'bajo_pedido')
+          .reduce((sum, i) => sum + i.quantity, 0);
+
+        const remainingPreorder =
+          modality === 'bajo_pedido'
+            ? Math.max(0, MAX_RETAIL_ON_DEMAND - currentPreorderTotal)
+            : null;
+
+        if (remainingPreorder !== null && remainingPreorder <= 0) {
+          hitPreorderCap = true;
+          return prev;
+        }
+
         const index = prev.findIndex(
           (i) => getCartLineId(i.productId, i.size, i.modality) === targetLineId
         );
 
         if (index >= 0) {
           const current = prev[index];
-          const targetQty = current.quantity + quantity;
-          const clampedQty =
-            maxStock !== null ? Math.min(targetQty, maxStock) : targetQty;
+          const maxAllowedAdd =
+            maxStock !== null
+              ? Math.max(0, maxStock - current.quantity)
+              : remainingPreorder ?? quantity;
 
-          if (clampedQty <= current.quantity) {
-            hitMax = true;
+          const addable = Math.min(quantity, maxAllowedAdd);
+          if (addable <= 0) {
+            if (maxStock !== null) hitStockMax = true;
+            if (remainingPreorder !== null) hitPreorderCap = true;
             return prev;
           }
 
-          if (maxStock !== null && targetQty > maxStock) {
-            hitMax = true;
+          if (addable < quantity) {
+            if (maxStock !== null) hitStockMax = true;
+            if (remainingPreorder !== null) hitPreorderCap = true;
           }
 
           added = true;
           const next = [...prev];
           next[index] = {
             ...current,
-            quantity: clampedQty,
+            quantity: current.quantity + addable,
             max_stock: maxStock,
           };
           return next;
         }
 
-        const initialQty =
-          maxStock !== null ? Math.min(quantity, maxStock) : quantity;
+        const maxInitial =
+          maxStock !== null
+            ? maxStock
+            : remainingPreorder ?? quantity;
+        const initialQty = Math.min(quantity, maxInitial);
         if (initialQty <= 0) {
-          hitMax = true;
+          if (maxStock !== null) hitStockMax = true;
+          if (remainingPreorder !== null) hitPreorderCap = true;
           return prev;
+        }
+
+        if (initialQty < quantity) {
+          if (maxStock !== null) hitStockMax = true;
+          if (remainingPreorder !== null) hitPreorderCap = true;
         }
 
         added = true;
@@ -218,7 +273,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
         ];
       });
 
-      if (hitMax) {
+      if (hitPreorderCap) {
+        triggerStockWarning(
+          `Límite de compra detal alcanzado (máx. ${MAX_RETAIL_ON_DEMAND} prendas bajo pedido)`
+        );
+      } else if (hitStockMax) {
         triggerStockWarning('Stock máximo disponible alcanzado');
       }
 
@@ -236,6 +295,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     ) => {
       const targetLineId = getCartLineId(productId, size, modality);
       let exceededStock = false;
+      let exceededPreorder = false;
 
       setItems((prev) => {
         if (nextQuantity <= 0) {
@@ -243,6 +303,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
             (i) => getCartLineId(i.productId, i.size, i.modality) !== targetLineId
           );
         }
+
+        const otherPreorderUnits = prev
+          .filter(
+            (i) =>
+              i.modality === 'bajo_pedido' &&
+              getCartLineId(i.productId, i.size, i.modality) !== targetLineId
+          )
+          .reduce((sum, i) => sum + i.quantity, 0);
 
         return prev.map((item) => {
           if (getCartLineId(item.productId, item.size, item.modality) !== targetLineId) {
@@ -256,11 +324,26 @@ export function CartProvider({ children }: { children: ReactNode }) {
             }
           }
 
+          if (item.modality === 'bajo_pedido') {
+            const maxForLine = Math.max(
+              1,
+              MAX_RETAIL_ON_DEMAND - otherPreorderUnits
+            );
+            if (nextQuantity > maxForLine) {
+              exceededPreorder = true;
+              return { ...item, quantity: maxForLine };
+            }
+          }
+
           return { ...item, quantity: Math.max(1, nextQuantity) };
         });
       });
 
-      if (exceededStock) {
+      if (exceededPreorder) {
+        triggerStockWarning(
+          `Límite de compra detal alcanzado (máx. ${MAX_RETAIL_ON_DEMAND} prendas bajo pedido)`
+        );
+      } else if (exceededStock) {
         triggerStockWarning('Stock máximo disponible alcanzado');
       }
     },
@@ -294,6 +377,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
     [items]
   );
 
+  const bajoPedidoUnits = useMemo(
+    () => bajoPedidoItems.reduce((sum, i) => sum + i.quantity, 0),
+    [bajoPedidoItems]
+  );
+
   const breakdown = useMemo(() => calculateCartBreakdown(items), [items]);
 
   const value = useMemo<CartContextValue>(
@@ -301,6 +389,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       items,
       inmediataItems,
       bajoPedidoItems,
+      bajoPedidoUnits,
       totalItems: breakdown.totalUnits,
       totalUnits: breakdown.totalUnits,
       subtotalInmediata: breakdown.totalInmediata,
@@ -323,6 +412,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       items,
       inmediataItems,
       bajoPedidoItems,
+      bajoPedidoUnits,
       breakdown,
       isCartOpen,
       stockWarning,

@@ -97,3 +97,18 @@ export function openWhatsappUrl(url: string): void {
     window.location.href = url;
   }
 }
+
+const WHOLESALE_PREFILL_MESSAGE =
+  'Hola OVERLOCK, me interesa cotizar un pedido de 12 o más franelas bajo pedido.';
+
+/**
+ * Construye el enlace directo de WhatsApp para cotizaciones al mayor (12+ unidades).
+ */
+export function buildWholesaleWhatsappUrl(whatsappNumber: string): string {
+  const cleanPhone = whatsappNumber.replace(/\D/g, '');
+  const encoded = encodeURIComponent(WHOLESALE_PREFILL_MESSAGE);
+  if (!cleanPhone) {
+    return `https://wa.me/?text=${encoded}`;
+  }
+  return `https://wa.me/${cleanPhone}?text=${encoded}`;
+}

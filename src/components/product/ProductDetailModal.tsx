@@ -9,7 +9,7 @@ import {
   ShoppingBag,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type TouchEvent } from 'react';
-import { useCart } from '../../context/CartContext';
+import { MAX_RETAIL_ON_DEMAND, useCart } from '../../context/CartContext';
 import { trackAddToCart, trackProductView } from '../../services/analyticsService';
 import { isProductSoldOut } from '../../services/catalogService';
 import type {
@@ -45,7 +45,13 @@ export function ProductDetailModal({
   onShareCopied,
   onRecordView,
 }: ProductDetailModalProps) {
-  const { addItem, getItemQuantity, totalUnits, openCart } = useCart();
+  const {
+    addItem,
+    getItemQuantity,
+    bajoPedidoUnits,
+    totalUnits,
+    openCart,
+  } = useCart();
 
   const [activeImageIdx, setActiveImageIdx] = useState(0);
   const [selectedSize, setSelectedSize] = useState<SizeKey | null>(null);
@@ -129,14 +135,32 @@ export function ProductDetailModal({
       ? Math.max(0, stockForSelected - inCartQty)
       : null;
 
+  const remainingRetailPreorder =
+    effectiveModality === 'bajo_pedido'
+      ? Math.max(0, MAX_RETAIL_ON_DEMAND - bajoPedidoUnits)
+      : null;
+
+  const isInmediataAtMax =
+    effectiveModality === 'inmediata' &&
+    remainingAddable !== null &&
+    remainingAddable <= 0;
+
+  const isPreorderAtMax =
+    effectiveModality === 'bajo_pedido' &&
+    remainingRetailPreorder !== null &&
+    remainingRetailPreorder <= 0;
+
   const canAdd =
     Boolean(product) &&
     Boolean(selectedSize) &&
     isSizeEnabled(selectedSize as SizeKey) &&
-    (remainingAddable === null || remainingAddable > 0);
+    !isInmediataAtMax &&
+    !isPreorderAtMax;
 
   const maxQuantity =
-    remainingAddable !== null ? Math.max(1, remainingAddable) : 99;
+    effectiveModality === 'inmediata'
+      ? Math.max(1, remainingAddable ?? 1)
+      : Math.max(1, remainingRetailPreorder ?? MAX_RETAIL_ON_DEMAND);
 
   const handleSelectSize = (size: SizeKey) => {
     if (!isSizeEnabled(size)) return;
@@ -469,11 +493,20 @@ export function ProductDetailModal({
                   )}
 
                 {effectiveModality === 'bajo_pedido' && (
-                  <p className="text-xs text-text-secondary">
-                    Se aparta con el{' '}
-                    <strong className="text-accent-sand">50% de abono</strong>.
-                    El 50% restante se cancela contra entrega.
-                  </p>
+                  <div className="space-y-1">
+                    <p className="text-xs text-text-secondary">
+                      Se aparta con el{' '}
+                      <strong className="text-accent-sand">50% de abono</strong>.
+                      El 50% restante se cancela contra entrega.
+                    </p>
+                    {isPreorderAtMax && (
+                      <p className="text-[11px] text-accent-sand">
+                        Límite detal alcanzado ({MAX_RETAIL_ON_DEMAND} prendas
+                        bajo pedido en carrito). Para 12+, cotiza al mayor desde
+                        tu carrito.
+                      </p>
+                    )}
+                  </div>
                 )}
               </div>
 
@@ -520,11 +553,15 @@ export function ProductDetailModal({
           >
             <ShoppingBag className="w-4 h-4 shrink-0" />
             <span className="whitespace-nowrap">
-              {!canAdd
-                ? 'Límite en carrito alcanzado'
-                : effectiveModality === 'bajo_pedido'
-                  ? 'APARTAR CON 50%'
-                  : 'Agregar al carrito'}
+              {isInmediataAtMax
+                ? 'Ya tienes el stock máximo en tu carrito'
+                : isPreorderAtMax
+                  ? `Tope detal alcanzado (máx. ${MAX_RETAIL_ON_DEMAND})`
+                  : !canAdd
+                    ? 'Talla no disponible'
+                    : effectiveModality === 'bajo_pedido'
+                      ? 'APARTAR CON 50%'
+                      : 'Agregar al carrito'}
             </span>
           </button>
         </div>
