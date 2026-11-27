@@ -123,6 +123,25 @@ export function FilterBar({
               </m.button>
             );
           })}
+
+          {(selectedCollectionId !== 'all' ||
+            selectedSize !== 'all' ||
+            searchQuery.trim().length > 0) && (
+            <m.button
+              type="button"
+              whileTap={{ scale: 0.95 }}
+              transition={{ duration: 0.14, ease: IOS_EASE }}
+              onClick={() => {
+                onSelectCollection('all');
+                onSelectSize('all');
+                onSearchChange('');
+                setSearchOpen(false);
+              }}
+              className="shrink-0 min-h-[30px] px-2.5 py-1 rounded-xl bg-bg-surface/90 border border-border-subtle text-[11px] font-medium text-accent-sand hover:border-[#D8C7B2]/40 transition-colors duration-200"
+            >
+              Limpiar
+            </m.button>
+          )}
         </div>
 
         <m.button

@@ -62,8 +62,10 @@ export function StorefrontPage() {
     showCartAction: boolean;
   } | null>(null);
   const deepLinkHandledRef = useRef(false);
+  const lastFetchAtRef = useRef<number>(0);
 
   const loadCatalog = useCallback(async (isInitial = false) => {
+    lastFetchAtRef.current = Date.now();
     try {
       const [cols, prods, cfg] = await Promise.all([
         getActiveCollections(),
@@ -100,15 +102,20 @@ export function StorefrontPage() {
   useEffect(() => {
     void loadCatalog(true);
 
-    const handleRefresh = () => {
+    const handleFocusRefresh = () => {
+      if (Date.now() - lastFetchAtRef.current < 30_000) return;
       void loadCatalog(false);
     };
 
-    window.addEventListener('focus', handleRefresh);
-    window.addEventListener('storage', handleRefresh);
+    const handleStorageRefresh = () => {
+      void loadCatalog(false);
+    };
+
+    window.addEventListener('focus', handleFocusRefresh);
+    window.addEventListener('storage', handleStorageRefresh);
     return () => {
-      window.removeEventListener('focus', handleRefresh);
-      window.removeEventListener('storage', handleRefresh);
+      window.removeEventListener('focus', handleFocusRefresh);
+      window.removeEventListener('storage', handleStorageRefresh);
     };
   }, [loadCatalog]);
 

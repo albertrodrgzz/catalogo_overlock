@@ -233,10 +233,15 @@ export function ProductDetailModal({
   useEffect(() => {
     if (!product || lightboxOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown, { capture: true });
+    return () =>
+      window.removeEventListener('keydown', handleKeyDown, { capture: true });
   }, [product, lightboxOpen, onClose]);
 
   const totalDraftPreorderUnits = product
@@ -831,12 +836,12 @@ export function ProductDetailModal({
                         </button>
                       ) : (
                         <p className="text-[11px] text-text-secondary">
-                          Ya tienes el stock físico disponible en tu bolsa. Puedes
-                          seguir sumando unidades{' '}
+                          Stock físico en tu bolsa. Puedes sumar unidades
+                          adicionales{' '}
                           <span className="text-accent-sand font-medium">
                             Bajo Pedido (50% abono)
-                          </span>
-                          .
+                          </span>{' '}
+                          con +.
                         </p>
                       ))}
 

@@ -422,6 +422,8 @@ export function CartDrawer({ storeConfig }: CartDrawerProps) {
                   <input
                     id="cart-customer-name"
                     type="text"
+                    autoComplete="name"
+                    enterKeyHint="done"
                     value={customerName}
                     onChange={(e) => {
                       setCustomerName(e.target.value);

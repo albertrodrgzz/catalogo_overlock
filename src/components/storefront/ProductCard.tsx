@@ -53,8 +53,16 @@ export const ProductCard = memo(function ProductCard({
         delay: Math.min(index * 0.03, 0.24),
       }}
       whileTap={{ scale: 0.975 }}
+      role="button"
+      tabIndex={0}
       onClick={() => onSelectProduct(product, soldOut)}
-      className="group cursor-pointer h-full flex flex-col gap-2.5 p-2 sm:p-2.5 rounded-2xl bg-[#141414]/95 border border-[#262626]/90 hover:border-[#D8C7B2]/40 transition-colors duration-200 focus-within:ring-1 focus-within:ring-accent-sand [content-visibility:auto] [contain-intrinsic-size:auto_360px]"
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onSelectProduct(product, soldOut);
+        }
+      }}
+      className="group cursor-pointer h-full flex flex-col gap-2.5 p-2 sm:p-2.5 rounded-2xl bg-[#141414]/95 border border-[#262626]/90 hover:border-[#D8C7B2]/40 transition-colors duration-200 focus-within:ring-1 focus-within:ring-accent-sand focus:outline-none focus-visible:ring-1 focus-visible:ring-accent-sand [content-visibility:auto] [contain-intrinsic-size:auto_360px]"
     >
       {/* Contenedor aspect-[4/5] fijo para CLS = 0 */}
       <div className="relative aspect-[4/5] w-full overflow-hidden rounded-xl bg-[#141414] border border-border-subtle/70">

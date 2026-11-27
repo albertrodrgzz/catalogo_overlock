@@ -16,9 +16,15 @@ import {
   deleteCollection,
   getAllCollections,
   getAllProducts,
+  getStoreConfig,
   updateCollection,
 } from '../../services/catalogService';
-import type { Collection, CollectionInput, Product } from '../../types';
+import type {
+  Collection,
+  CollectionInput,
+  Product,
+  StoreConfig,
+} from '../../types';
 
 function slugify(value: string): string {
   return value
@@ -33,6 +39,7 @@ function slugify(value: string): string {
 export function AdminCollectionsPage() {
   const [collections, setCollections] = useState<Collection[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
+  const [storeConfig, setStoreConfig] = useState<StoreConfig | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -79,11 +86,12 @@ export function AdminCollectionsPage() {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([getAllCollections(), getAllProducts()])
-      .then(([cols, prods]) => {
+    Promise.all([getAllCollections(), getAllProducts(), getStoreConfig()])
+      .then(([cols, prods, cfg]) => {
         if (cancelled) return;
         setCollections(cols);
         setProducts(prods);
+        setStoreConfig(cfg);
       })
       .catch((err) => {
         if (!cancelled) {
@@ -376,6 +384,12 @@ export function AdminCollectionsPage() {
                       <span className="px-1.5 py-0.5 rounded-md bg-bg-primary border border-border-subtle font-display font-bold text-[10px] uppercase text-accent-sand tabular-nums-data">
                         {col.sku_prefix}
                       </span>
+                      {storeConfig?.campaign_mode &&
+                        storeConfig.featured_collection_id === col.id && (
+                          <span className="px-2 py-0.5 rounded-full bg-accent-sand/15 border border-accent-sand/40 text-accent-sand font-display font-bold text-[10px] uppercase tracking-wider">
+                            CAMPAÑA ACTIVA
+                          </span>
+                        )}
                     </div>
                     <p className="text-[11px] text-text-secondary tabular-nums-data">
                       /{col.slug} · Orden #{col.display_order} · {count}{' '}

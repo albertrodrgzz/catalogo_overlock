@@ -95,6 +95,9 @@ CREATE INDEX IF NOT EXISTS idx_products_modality_active
 CREATE INDEX IF NOT EXISTS idx_products_collection_id
   ON public.products (collection_id);
 
+CREATE INDEX IF NOT EXISTS idx_products_active_created
+  ON public.products (is_active, created_at DESC);
+
 CREATE INDEX IF NOT EXISTS idx_analytics_product_event_created
   ON public.analytics_events (product_id, event_type, created_at DESC);
 
