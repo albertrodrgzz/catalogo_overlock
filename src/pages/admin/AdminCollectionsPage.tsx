@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
+import { useModalBackHandler } from '../../hooks/useModalBackHandler';
 import {
   createCollection,
   deleteCollection,
@@ -53,6 +54,10 @@ export function AdminCollectionsPage() {
   const [deleteTarget, setDeleteTarget] = useState<Collection | null>(null);
 
   useBodyScrollLock(modalOpen || Boolean(deleteTarget));
+  useModalBackHandler(modalOpen, () => {
+    if (!saving) setModalOpen(false);
+  });
+  useModalBackHandler(Boolean(deleteTarget), () => setDeleteTarget(null));
 
   useEffect(() => {
     if (!modalOpen && !deleteTarget) return;

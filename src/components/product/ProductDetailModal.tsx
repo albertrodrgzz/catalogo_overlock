@@ -12,6 +12,7 @@ import {
 import { useEffect, useMemo, useRef, useState, type TouchEvent } from 'react';
 import { useCart, MAX_RETAIL_ON_DEMAND } from '../../context/CartContext';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
+import { useModalBackHandler } from '../../hooks/useModalBackHandler';
 import { trackAddToCart, trackProductView } from '../../services/analyticsService';
 import { isProductSoldOut } from '../../services/catalogService';
 import {
@@ -79,6 +80,7 @@ export function ProductDetailModal({
   }, []);
 
   useBodyScrollLock(Boolean(product));
+  useModalBackHandler(Boolean(product), onClose);
 
   const soldOut = product ? isProductSoldOut(product) : false;
   const scarcityLabel = product ? getScarcityLabel(product) : null;

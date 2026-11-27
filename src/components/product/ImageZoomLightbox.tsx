@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
+import { useModalBackHandler } from '../../hooks/useModalBackHandler';
 import { IOS_EASE } from '../../utils/motion';
 
 interface ImageZoomLightboxProps {
@@ -44,6 +45,7 @@ export function ImageZoomLightbox({
   const [isDragging, setIsDragging] = useState(false);
 
   useBodyScrollLock(isOpen && images.length > 0);
+  useModalBackHandler(isOpen && images.length > 0, onClose);
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const lastTapRef = useRef<{ time: number; x: number; y: number } | null>(null);

@@ -19,6 +19,7 @@ import {
 } from 'react';
 import { generateSku } from '../../services/catalogService';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
+import { useModalBackHandler } from '../../hooks/useModalBackHandler';
 import {
   formatFileBytes,
   imageStorage,
@@ -98,6 +99,9 @@ export function ProductFormModal({
   collectionsRef.current = collections;
 
   useBodyScrollLock(isOpen);
+  useModalBackHandler(isOpen, () => {
+    if (!saving) onClose();
+  });
 
   useEffect(() => {
     if (!isOpen) return;

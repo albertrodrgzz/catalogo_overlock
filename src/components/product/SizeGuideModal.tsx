@@ -2,6 +2,7 @@ import { AnimatePresence, m } from 'framer-motion';
 import { Ruler, X } from 'lucide-react';
 import { useEffect } from 'react';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
+import { useModalBackHandler } from '../../hooks/useModalBackHandler';
 import { SIZE_KEYS, type SizeGuide } from '../../types';
 import { IOS_EASE } from '../../utils/motion';
 import { QualityEducationRow } from './QualityEducationRow';
@@ -25,6 +26,7 @@ export function SizeGuideModal({
   sizeGuide,
 }: SizeGuideModalProps) {
   useBodyScrollLock(isOpen);
+  useModalBackHandler(isOpen, onClose);
 
   useEffect(() => {
     if (!isOpen) return;

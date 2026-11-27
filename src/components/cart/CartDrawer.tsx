@@ -11,6 +11,7 @@ import {
 import { useEffect, useState } from 'react';
 import { getCartLineId, MAX_RETAIL_ON_DEMAND, useCart } from '../../context/CartContext';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
+import { useModalBackHandler } from '../../hooks/useModalBackHandler';
 import { trackWhatsappCheckout } from '../../services/analyticsService';
 import {
   DELIVERY_METHODS,
@@ -168,6 +169,7 @@ export function CartDrawer({ storeConfig }: CartDrawerProps) {
     useState<PaymentMethod>('Pago Móvil BCV');
 
   useBodyScrollLock(isCartOpen);
+  useModalBackHandler(isCartOpen, closeCart);
 
   useEffect(() => {
     if (!isCartOpen) return;

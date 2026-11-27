@@ -233,7 +233,7 @@ export function StorefrontPage() {
       const nextUrl = `${window.location.pathname}${
         nextSearch ? `?${nextSearch}` : ''
       }${window.location.hash}`;
-      window.history.replaceState(null, '', nextUrl);
+      window.history.replaceState(window.history.state, '', nextUrl);
     }
   }, []);
 
