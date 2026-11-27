@@ -1,5 +1,5 @@
 import { AnimatePresence, m } from 'framer-motion';
-import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, X, ZoomIn, ZoomOut } from 'lucide-react';
 import {
   useCallback,
   useEffect,
@@ -8,6 +8,7 @@ import {
   type MouseEvent,
   type TouchEvent,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import { IOS_EASE } from '../../utils/motion';
 
@@ -38,6 +39,7 @@ export function ImageZoomLightbox({
   const [activeIndex, setActiveIndex] = useState(initialIndex);
   const [scale, setScale] = useState(1);
   const [translate, setTranslate] = useState({ x: 0, y: 0 });
+  const [dismissY, setDismissY] = useState(0);
   const [showHint, setShowHint] = useState(true);
   const [isDragging, setIsDragging] = useState(false);
 
@@ -53,13 +55,14 @@ export function ImageZoomLightbox({
     originY: number;
     moved: boolean;
   } | null>(null);
-  const swipeStartXRef = useRef<number | null>(null);
+  const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
   const lastTouchTimeRef = useRef<number>(0);
   const wasMouseDragRef = useRef<boolean>(false);
 
   const resetZoom = useCallback(() => {
     setScale(1);
     setTranslate({ x: 0, y: 0 });
+    setDismissY(0);
   }, []);
 
   useEffect(() => {
@@ -142,7 +145,8 @@ export function ImageZoomLightbox({
         scale,
       };
       dragStartRef.current = null;
-      swipeStartXRef.current = null;
+      swipeStartRef.current = null;
+      setDismissY(0);
       setShowHint(false);
       return;
     }
@@ -158,7 +162,7 @@ export function ImageZoomLightbox({
           moved: false,
         };
       } else {
-        swipeStartXRef.current = t.clientX;
+        swipeStartRef.current = { x: t.clientX, y: t.clientY };
       }
     }
   };
@@ -187,6 +191,18 @@ export function ImageZoomLightbox({
           scale
         )
       );
+      return;
+    }
+
+    if (e.touches.length === 1 && scale === 1 && swipeStartRef.current) {
+      const t = e.touches[0];
+      const dx = t.clientX - swipeStartRef.current.x;
+      const dy = t.clientY - swipeStartRef.current.y;
+      if (dy > 12 && Math.abs(dy) > Math.abs(dx) * 1.4) {
+        setDismissY(Math.min(180, dy));
+      } else {
+        setDismissY(0);
+      }
     }
   };
 
@@ -199,12 +215,21 @@ export function ImageZoomLightbox({
     if (e.changedTouches.length === 1 && e.touches.length === 0) {
       const t = e.changedTouches[0];
 
-      // Swipe entre fotos cuando scale === 1
-      if (scale === 1 && swipeStartXRef.current !== null && images.length > 1) {
-        const delta = t.clientX - swipeStartXRef.current;
-        swipeStartXRef.current = null;
-        if (Math.abs(delta) > 48) {
-          if (delta < 0) {
+      // Swipe entre fotos o swipe-to-dismiss vertical cuando scale === 1
+      if (scale === 1 && swipeStartRef.current !== null) {
+        const deltaX = t.clientX - swipeStartRef.current.x;
+        const deltaY = t.clientY - swipeStartRef.current.y;
+        swipeStartRef.current = null;
+        setDismissY(0);
+
+        if (deltaY > 95 && Math.abs(deltaY) > Math.abs(deltaX) * 1.5) {
+          lastTapRef.current = null;
+          onClose();
+          return;
+        }
+
+        if (images.length > 1 && Math.abs(deltaX) > 48 && Math.abs(deltaX) > Math.abs(deltaY)) {
+          if (deltaX < 0) {
             setActiveIndex((prev) => (prev + 1) % images.length);
           } else {
             setActiveIndex((prev) => (prev - 1 + images.length) % images.length);
@@ -212,10 +237,12 @@ export function ImageZoomLightbox({
           lastTapRef.current = null;
           return;
         }
+      } else {
+        swipeStartRef.current = null;
+        setDismissY(0);
       }
-      swipeStartXRef.current = null;
 
-      // Detectar doble toque si no hubo arrastre
+      // Detectar doble toque si no hubo arrastre (un toque simple nunca cierra)
       const wasDrag = dragStartRef.current?.moved ?? false;
       dragStartRef.current = null;
 
@@ -224,8 +251,8 @@ export function ImageZoomLightbox({
         const prevTap = lastTapRef.current;
         if (
           prevTap &&
-          now - prevTap.time < 300 &&
-          Math.hypot(t.clientX - prevTap.x, t.clientY - prevTap.y) < 28
+          now - prevTap.time < 320 &&
+          Math.hypot(t.clientX - prevTap.x, t.clientY - prevTap.y) < 32
         ) {
           lastTapRef.current = null;
           toggleZoomAtPoint(t.clientX, t.clientY);
@@ -275,7 +302,15 @@ export function ImageZoomLightbox({
 
   const currentUrl = images[activeIndex] ?? images[0] ?? '';
 
-  return (
+  const handleButtonZoomToggle = (e: MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    const rect = viewportRef.current?.getBoundingClientRect();
+    const cx = rect ? rect.left + rect.width / 2 : window.innerWidth / 2;
+    const cy = rect ? rect.top + rect.height / 2 : window.innerHeight / 2;
+    toggleZoomAtPoint(cx, cy);
+  };
+
+  const lightboxNode = (
     <AnimatePresence>
       {isOpen && images.length > 0 && (
         <m.div
@@ -287,7 +322,10 @@ export function ImageZoomLightbox({
           animate={{ opacity: 1, scale: 1 }}
           exit={{ opacity: 0, scale: 0.98 }}
           transition={{ duration: 0.2, ease: IOS_EASE }}
-          className="fixed inset-0 z-[60] bg-[#0A0A0A]/98 backdrop-blur-xl flex flex-col select-none overscroll-none touch-none"
+          onClick={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
+          onTouchEnd={(e) => e.stopPropagation()}
+          className="fixed inset-0 z-[70] bg-[#0A0A0A]/98 backdrop-blur-xl flex flex-col select-none overscroll-none touch-none"
         >
       {/* Barra superior */}
       <div className="shrink-0 h-14 px-4 flex items-center justify-between gap-3 z-10">
@@ -295,14 +333,33 @@ export function ImageZoomLightbox({
           {activeIndex + 1} / {images.length}
         </span>
 
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Cerrar visor de zoom"
-          className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-bg-surface/90 border border-border-subtle text-text-primary hover:border-[#D8C7B2]/40 flex items-center justify-center active:scale-[0.95] transition-all duration-200"
-        >
-          <X className="w-5 h-5" />
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleButtonZoomToggle}
+            aria-label={scale > 1 ? 'Alejar imagen' : 'Acercar imagen'}
+            className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-bg-surface/90 border border-border-subtle text-text-primary hover:border-[#D8C7B2]/40 flex items-center justify-center active:scale-95 transition-transform duration-150"
+          >
+            {scale > 1 ? (
+              <ZoomOut className="w-5 h-5" />
+            ) : (
+              <ZoomIn className="w-5 h-5" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onClose();
+            }}
+            aria-label="Cerrar visor de zoom"
+            className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-bg-surface/90 border border-border-subtle text-text-primary hover:border-[#D8C7B2]/40 flex items-center justify-center active:scale-95 transition-transform duration-150"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
       </div>
 
       {/* Visor principal táctil */}
@@ -315,6 +372,7 @@ export function ImageZoomLightbox({
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}
         onClick={(e) => {
+          e.stopPropagation();
           if (Date.now() - lastTouchTimeRef.current < 500) return;
           if (wasMouseDragRef.current) {
             wasMouseDragRef.current = false;
@@ -336,7 +394,7 @@ export function ImageZoomLightbox({
           draggable={false}
           className="max-w-full max-h-full object-contain transition-transform duration-150 ease-out will-change-transform"
           style={{
-            transform: `translate3d(${translate.x}px, ${translate.y}px, 0) scale(${scale})`,
+            transform: `translate3d(${translate.x}px, ${translate.y + dismissY}px, 0) scale(${scale})`,
           }}
         />
 
@@ -351,7 +409,7 @@ export function ImageZoomLightbox({
                 setActiveIndex((prev) => (prev - 1 + images.length) % images.length);
               }}
               aria-label="Imagen anterior"
-              className="hidden sm:flex absolute left-4 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-bg-surface/85 border border-border-subtle text-text-primary hover:border-[#D8C7B2]/40 items-center justify-center active:scale-[0.95] transition-all duration-200"
+              className="hidden sm:flex absolute left-4 top-1/2 -translate-y-1/2 w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-bg-surface/85 border border-border-subtle text-text-primary hover:border-[#D8C7B2]/40 items-center justify-center active:scale-95 transition-transform duration-150"
             >
               <ChevronLeft className="w-5 h-5" />
             </button>
@@ -363,7 +421,7 @@ export function ImageZoomLightbox({
                 setActiveIndex((prev) => (prev + 1) % images.length);
               }}
               aria-label="Imagen siguiente"
-              className="hidden sm:flex absolute right-4 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-bg-surface/85 border border-border-subtle text-text-primary hover:border-[#D8C7B2]/40 items-center justify-center active:scale-[0.95] transition-all duration-200"
+              className="hidden sm:flex absolute right-4 top-1/2 -translate-y-1/2 w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-bg-surface/85 border border-border-subtle text-text-primary hover:border-[#D8C7B2]/40 items-center justify-center active:scale-95 transition-transform duration-150"
             >
               <ChevronRight className="w-5 h-5" />
             </button>
@@ -383,4 +441,10 @@ export function ImageZoomLightbox({
       )}
     </AnimatePresence>
   );
+
+  if (typeof document === 'undefined') {
+    return null;
+  }
+
+  return createPortal(lightboxNode, document.body);
 }

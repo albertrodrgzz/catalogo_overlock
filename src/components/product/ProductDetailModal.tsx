@@ -14,11 +14,12 @@ import { useCart, MAX_RETAIL_ON_DEMAND } from '../../context/CartContext';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import { trackAddToCart, trackProductView } from '../../services/analyticsService';
 import { isProductSoldOut } from '../../services/catalogService';
-import type {
-  Collection,
-  Modality,
-  Product,
-  SizeKey,
+import {
+  SIZE_KEYS,
+  type Collection,
+  type Modality,
+  type Product,
+  type SizeKey,
 } from '../../types';
 import { formatPriceBcv } from '../../utils/formatters';
 import { IOS_EASE } from '../../utils/motion';
@@ -48,6 +49,7 @@ export function ProductDetailModal({
   onRecordView,
 }: ProductDetailModalProps) {
   const {
+    items,
     addItem,
     getItemQuantity,
     bajoPedidoUnits,
@@ -96,6 +98,16 @@ export function ProductDetailModal({
       'OVERLOCK'
     );
   }, [collections, product]);
+
+  const productCartLines = useMemo(() => {
+    if (!product) return [];
+    return items
+      .filter(
+        (item) =>
+          item.productId === product.id && item.modality === effectiveModality
+      )
+      .sort((a, b) => SIZE_KEYS.indexOf(a.size) - SIZE_KEYS.indexOf(b.size));
+  }, [items, product, effectiveModality]);
 
   // Efecto al abrir un producto: analítica deduplicada + historial reciente + reset
   useEffect(() => {
@@ -268,29 +280,30 @@ export function ProductDetailModal({
   };
 
   return (
-    <AnimatePresence>
-      {product && (
-        <m.div
-          key="product-detail-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label={product.name}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.2, ease: IOS_EASE }}
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/85 backdrop-blur-sm sm:p-4 overscroll-none touch-none"
-          onClick={onClose}
-        >
+    <>
+      <AnimatePresence>
+        {product && (
           <m.div
-            key={product.id}
-            initial={{ opacity: 0, y: '100%' }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: '100%' }}
-            transition={{ duration: 0.28, ease: IOS_EASE }}
-            onClick={(e) => e.stopPropagation()}
-            className="w-full h-[100dvh] sm:h-auto sm:max-h-[92dvh] sm:max-w-4xl bg-[#141414]/95 backdrop-blur-md sm:border sm:border-[#262626]/90 sm:rounded-2xl flex flex-col overflow-hidden shadow-2xl touch-auto"
+            key="product-detail-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-label={product.name}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2, ease: IOS_EASE }}
+            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/85 backdrop-blur-sm sm:p-4 overscroll-none touch-none"
+            onClick={onClose}
           >
+            <m.div
+              key={product.id}
+              initial={{ opacity: 0, y: '100%' }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: '100%' }}
+              transition={{ duration: 0.28, ease: IOS_EASE }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full h-[100dvh] sm:h-auto sm:max-h-[92dvh] sm:max-w-4xl bg-[#141414]/95 backdrop-blur-md sm:border sm:border-[#262626]/90 sm:rounded-2xl flex flex-col overflow-hidden shadow-2xl touch-auto"
+            >
         {/* Barra superior de navegación */}
         <div className="shrink-0 h-14 px-3.5 sm:px-5 border-b border-border-subtle bg-bg-primary/70 flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
@@ -298,7 +311,7 @@ export function ProductDetailModal({
               type="button"
               onClick={onClose}
               aria-label="Volver al catálogo"
-              className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-1.5 rounded-xl bg-bg-surface border border-border-subtle text-xs font-medium text-text-primary hover:border-[#D8C7B2]/40 active:scale-[0.98] transition-all duration-200"
+              className="inline-flex items-center gap-1.5 min-w-[44px] min-h-[44px] px-3 py-1.5 rounded-xl bg-bg-surface border border-border-subtle text-xs font-medium text-text-primary hover:border-[#D8C7B2]/40 active:scale-95 transition-transform duration-150"
             >
               <ArrowLeft className="w-4 h-4" />
               <span>Volver</span>
@@ -308,7 +321,7 @@ export function ProductDetailModal({
               type="button"
               onClick={() => void handleShare()}
               aria-label={`Compartir ${product.name}`}
-              className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl bg-bg-surface border border-border-subtle text-text-secondary hover:text-accent-sand hover:border-[#D8C7B2]/40 flex items-center justify-center active:scale-[0.98] transition-all duration-200"
+              className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl bg-bg-surface border border-border-subtle text-text-secondary hover:text-accent-sand hover:border-[#D8C7B2]/40 flex items-center justify-center active:scale-95 transition-transform duration-150"
             >
               <Share2 className="w-4 h-4" />
             </button>
@@ -325,11 +338,11 @@ export function ProductDetailModal({
               openCart();
             }}
             aria-label={`Ver carrito (${totalUnits} prendas)`}
-            className="relative inline-flex items-center justify-center min-h-[44px] min-w-[44px] px-2.5 py-1.5 rounded-xl bg-bg-surface border border-border-subtle text-text-primary hover:border-[#D8C7B2]/40 active:scale-[0.98] transition-all duration-200"
+            className="relative inline-flex items-center justify-center min-h-[44px] min-w-[44px] px-2.5 py-1.5 rounded-xl bg-bg-surface border border-border-subtle text-text-primary hover:border-[#D8C7B2]/40 active:scale-95 transition-transform duration-150"
           >
             <ShoppingBag className="w-4 h-4" />
             {totalUnits > 0 && (
-              <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-accent-sand text-accent-ink font-display font-extrabold text-[10px] leading-[18px] text-center tabular-nums-data">
+              <span className="absolute -top-1.5 -right-1.5 min-w-[19px] h-[19px] px-1 rounded-full bg-[#E5D7C1] text-[#0A0A0A] ring-2 ring-[#141414] font-display font-extrabold text-[10px] leading-[19px] text-center tabular-nums-data">
                 {totalUnits > 99 ? '99+' : totalUnits}
               </span>
             )}
@@ -404,10 +417,10 @@ export function ProductDetailModal({
                         type="button"
                         onClick={() => setActiveImageIdx(idx)}
                         aria-label={`Miniatura ${idx + 1}`}
-                        className={`aspect-[4/5] w-full rounded-lg overflow-hidden border transition-colors ${
+                        className={`aspect-[4/5] w-full rounded-lg overflow-hidden border active:scale-95 transition-all duration-150 ${
                           isActive
-                            ? 'border-accent-sand ring-1 ring-accent-sand'
-                            : 'border-border-subtle opacity-65 hover:opacity-100'
+                            ? 'border-[#E5D7C1] ring-1 ring-[#E5D7C1]/40 opacity-100'
+                            : 'border-border-subtle opacity-55 hover:opacity-100'
                         }`}
                       >
                         <img
@@ -474,7 +487,7 @@ export function ProductDetailModal({
                   <button
                     type="button"
                     onClick={onOpenSizeGuide}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-accent-sand hover:underline"
+                    className="inline-flex items-center gap-1 min-h-[44px] px-2 -mr-2 text-xs font-medium text-accent-sand hover:underline active:scale-95 transition-transform duration-150"
                   >
                     <Ruler className="w-3.5 h-3.5" />
                     <span>Guía de Tallas</span>
@@ -496,12 +509,12 @@ export function ProductDetailModal({
                         type="button"
                         disabled={!enabled}
                         onClick={() => handleSelectSize(size)}
-                        className={`relative min-w-[52px] min-h-[46px] px-3.5 rounded-xl font-display font-bold text-sm tabular-nums-data border transition-all duration-200 ${
+                        className={`relative min-w-[52px] min-h-[46px] px-3.5 rounded-xl font-display font-bold text-sm tabular-nums-data border active:scale-95 transition-transform duration-150 ${
                           !enabled
                             ? 'bg-bg-primary/40 border-border-subtle text-text-secondary/35 line-through cursor-not-allowed'
                             : isSelected
                               ? 'bg-accent-sand border-accent-sand text-accent-ink shadow-sm'
-                              : 'bg-bg-primary/80 border-border-subtle text-text-primary hover:border-[#D8C7B2]/40 active:scale-[0.98]'
+                              : 'bg-bg-primary/80 border-border-subtle text-text-primary hover:border-[#D8C7B2]/40'
                         }`}
                       >
                         <span>{size}</span>
@@ -521,6 +534,31 @@ export function ProductDetailModal({
                     );
                   })}
                 </div>
+
+                {productCartLines.length > 0 && (
+                  <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-bg-surface/80 border border-[#262626] text-xs">
+                    <p className="text-text-secondary tabular-nums-data truncate">
+                      <span className="text-text-primary font-medium">
+                        En tu bolsa:{' '}
+                      </span>
+                      <span className="text-accent-sand font-semibold">
+                        {productCartLines
+                          .map((line) => `${line.quantity}× Talla ${line.size}`)
+                          .join(' · ')}
+                      </span>
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        openCart();
+                      }}
+                      className="shrink-0 min-h-[44px] px-2 -my-1.5 -mr-2 inline-flex items-center font-display font-bold text-accent-sand hover:underline whitespace-nowrap active:scale-95 transition-transform duration-150"
+                    >
+                      Ver bolsa →
+                    </button>
+                  </div>
+                )}
 
                 {/* Mensaje de stock restante o estado bajo pedido */}
                 {effectiveModality === 'inmediata' &&
@@ -572,7 +610,7 @@ export function ProductDetailModal({
         {/* Sticky Bottom Bar: selector de cantidad + CTA */}
         <div className="shrink-0 border-t border-border-subtle bg-bg-primary/85 backdrop-blur-md px-3.5 sm:px-6 py-3 flex items-center gap-3">
           <div
-            className="inline-flex items-center rounded-xl bg-bg-surface border border-border-subtle h-11 shrink-0 overflow-hidden"
+            className="inline-flex items-center rounded-xl bg-bg-surface border border-border-subtle h-11 min-h-[44px] shrink-0 overflow-hidden"
             aria-label="Cantidad"
           >
             <button
@@ -580,7 +618,7 @@ export function ProductDetailModal({
               disabled={quantity <= 1 || !canAdd}
               onClick={() => setQuantity((q) => Math.max(1, q - 1))}
               aria-label="Disminuir cantidad"
-              className="w-11 h-full flex items-center justify-center text-text-primary disabled:text-text-secondary/35 hover:bg-bg-elevated active:scale-[0.98] transition-all duration-200"
+              className="w-11 min-w-[44px] h-full flex items-center justify-center text-text-primary disabled:text-text-secondary/35 hover:bg-bg-elevated active:scale-95 transition-transform duration-150"
             >
               <Minus className="w-4 h-4" />
             </button>
@@ -592,7 +630,7 @@ export function ProductDetailModal({
               disabled={!canAdd || quantity >= maxQuantity}
               onClick={() => setQuantity((q) => Math.min(maxQuantity, q + 1))}
               aria-label="Aumentar cantidad"
-              className="w-11 h-full flex items-center justify-center text-text-primary disabled:text-text-secondary/35 hover:bg-bg-elevated active:scale-[0.98] transition-all duration-200"
+              className="w-11 min-w-[44px] h-full flex items-center justify-center text-text-primary disabled:text-text-secondary/35 hover:bg-bg-elevated active:scale-95 transition-transform duration-150"
             >
               <Plus className="w-4 h-4" />
             </button>
@@ -602,7 +640,7 @@ export function ProductDetailModal({
             type="button"
             disabled={!canAdd && justAddedSize === null}
             onClick={handleAddToCart}
-            className="flex-1 h-11 px-5 rounded-full bg-accent-sand text-accent-ink font-display font-extrabold uppercase tracking-wider text-xs sm:text-sm inline-flex items-center justify-center gap-2 hover:opacity-95 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed transition-all duration-200"
+            className="flex-1 min-h-[44px] h-11 px-3.5 sm:px-5 rounded-full bg-accent-sand text-accent-ink font-display font-extrabold uppercase tracking-wider text-[11px] sm:text-sm inline-flex items-center justify-center gap-1.5 sm:gap-2 hover:opacity-95 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed transition-transform duration-150"
           >
             {justAddedSize !== null ? (
               <>
@@ -619,27 +657,28 @@ export function ProductDetailModal({
                     ? 'Ya tienes el stock máximo en tu carrito'
                     : isPreorderAtMax
                       ? `Tope detal alcanzado (máx. ${MAX_RETAIL_ON_DEMAND})`
-                      : !canAdd
+                      : !canAdd || !selectedSize
                         ? 'Talla no disponible'
                         : effectiveModality === 'bajo_pedido'
-                          ? 'APARTAR CON 50%'
-                          : 'Agregar al carrito'}
+                          ? `APARTAR ${quantity > 1 ? `${quantity}× ` : ''}TALLA ${selectedSize} (50%)`
+                          : `AGREGAR ${quantity > 1 ? `${quantity}× ` : ''}TALLA ${selectedSize}`}
                 </span>
               </>
             )}
           </button>
         </div>
+            </m.div>
           </m.div>
+        )}
+      </AnimatePresence>
 
-          <ImageZoomLightbox
-            isOpen={lightboxOpen}
-            images={images}
-            initialIndex={activeImageIdx}
-            productName={product.name}
-            onClose={() => setLightboxOpen(false)}
-          />
-        </m.div>
-      )}
-    </AnimatePresence>
+      <ImageZoomLightbox
+        isOpen={Boolean(product) && lightboxOpen}
+        images={images}
+        initialIndex={activeImageIdx}
+        productName={product?.name ?? ''}
+        onClose={() => setLightboxOpen(false)}
+      />
+    </>
   );
 }

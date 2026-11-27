@@ -55,7 +55,7 @@ export function SizeGuideModal({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2, ease: IOS_EASE }}
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm p-0 sm:p-4 overscroll-none touch-none"
+          className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm p-0 sm:p-4 overscroll-none touch-none"
           onClick={onClose}
         >
           <m.div
@@ -78,7 +78,7 @@ export function SizeGuideModal({
             type="button"
             onClick={onClose}
             aria-label="Cerrar guía de tallas"
-            className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl bg-bg-primary border border-border-subtle text-text-secondary hover:text-text-primary hover:border-[#D8C7B2]/40 transition-all duration-200 active:scale-[0.98]"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-bg-primary border border-border-subtle text-text-secondary hover:text-text-primary hover:border-[#D8C7B2]/40 transition-transform duration-150 active:scale-95"
           >
             <X className="w-4 h-4" />
           </button>

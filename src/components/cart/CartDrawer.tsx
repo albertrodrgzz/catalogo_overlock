@@ -87,7 +87,7 @@ function CartLineCard({
             type="button"
             onClick={onRemove}
             aria-label={`Eliminar ${item.name} talla ${item.size}`}
-            className="min-w-[44px] min-h-[44px] -mr-2 -mt-2 flex items-center justify-center text-text-secondary hover:text-status-agotado-text transition-colors shrink-0"
+            className="min-w-[44px] min-h-[44px] -mr-2 -mt-2 flex items-center justify-center text-text-secondary hover:text-status-agotado-text active:scale-95 transition-transform duration-150 shrink-0"
           >
             <Trash2 className="w-4 h-4" />
           </button>
@@ -99,7 +99,7 @@ function CartLineCard({
               type="button"
               onClick={onDecrement}
               aria-label="Restar unidad"
-              className="w-11 h-full flex items-center justify-center text-text-secondary hover:text-text-primary active:bg-bg-elevated"
+              className="w-11 min-w-[44px] h-full flex items-center justify-center text-text-secondary hover:text-text-primary active:bg-bg-elevated active:scale-95 transition-transform duration-150"
             >
               <Minus className="w-3.5 h-3.5" />
             </button>
@@ -111,7 +111,7 @@ function CartLineCard({
               disabled={isAtMaxLimit}
               onClick={onIncrement}
               aria-label="Sumar unidad"
-              className="w-11 h-full flex items-center justify-center text-text-secondary hover:text-text-primary transition-colors active:bg-bg-elevated disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-text-secondary"
+              className="w-11 min-w-[44px] h-full flex items-center justify-center text-text-secondary hover:text-text-primary active:bg-bg-elevated active:scale-95 transition-transform duration-150 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-text-secondary"
             >
               <Plus className="w-3.5 h-3.5" />
             </button>
@@ -247,7 +247,7 @@ export function CartDrawer({ storeConfig }: CartDrawerProps) {
               <button
                 type="button"
                 onClick={clearCart}
-                className="text-[11px] font-medium text-text-secondary hover:text-status-agotado-text transition-colors px-2 py-1"
+                className="min-h-[44px] px-2.5 inline-flex items-center text-[11px] font-medium text-text-secondary hover:text-status-agotado-text active:scale-95 transition-transform duration-150"
               >
                 Vaciar
               </button>
@@ -256,7 +256,7 @@ export function CartDrawer({ storeConfig }: CartDrawerProps) {
               type="button"
               onClick={closeCart}
               aria-label="Cerrar carrito"
-              className="p-2 rounded-xl bg-bg-surface border border-border-subtle text-text-secondary hover:text-text-primary hover:border-[#D8C7B2]/40 transition-all duration-200"
+              className="w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-bg-surface border border-border-subtle text-text-secondary hover:text-text-primary hover:border-[#D8C7B2]/40 active:scale-95 transition-transform duration-150"
             >
               <X className="w-4 h-4" />
             </button>
