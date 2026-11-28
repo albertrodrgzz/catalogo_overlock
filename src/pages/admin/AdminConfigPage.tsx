@@ -5,6 +5,7 @@ import {
   MessageCircle,
   Ruler,
   Save,
+  Truck,
 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { AnnouncementBar } from '../../components/storefront/AnnouncementBar';
@@ -15,8 +16,10 @@ import {
   updateStoreConfig,
 } from '../../services/catalogService';
 import {
+  DELIVERY_METHODS,
   SIZE_KEYS,
   type Collection,
+  type DeliveryMethod,
   type SizeGuide,
   type SizeKey,
   type StoreConfig,
@@ -41,6 +44,10 @@ export function AdminConfigPage() {
   const [campaignMode, setCampaignMode] = useState(false);
   const [bannerText, setBannerText] = useState('');
   const [featuredCollectionId, setFeaturedCollectionId] = useState<string>('');
+  const [enabledDeliveryMethods, setEnabledDeliveryMethods] = useState<
+    DeliveryMethod[]
+  >(['Retiro en Ciudad Bolívar']);
+  const [deliveryNotice, setDeliveryNotice] = useState<string | null>(null);
   const [sizeGuide, setSizeGuide] = useState<SizeGuide>(DEFAULT_GUIDE);
 
   useEffect(() => {
@@ -54,6 +61,12 @@ export function AdminConfigPage() {
         setCampaignMode(Boolean(cfg.campaign_mode));
         setBannerText(cfg.banner_text ?? '');
         setFeaturedCollectionId(cfg.featured_collection_id ?? '');
+        const validMethods = DELIVERY_METHODS.filter((m) =>
+          cfg.enabled_delivery_methods?.includes(m)
+        );
+        setEnabledDeliveryMethods(
+          validMethods.length > 0 ? validMethods : ['Retiro en Ciudad Bolívar']
+        );
         setSizeGuide(cfg.size_guide ?? DEFAULT_GUIDE);
       })
       .catch((err) => {
@@ -83,8 +96,26 @@ export function AdminConfigPage() {
     campaign_mode: campaignMode,
     banner_text: bannerText,
     featured_collection_id: featuredCollectionId || null,
+    enabled_delivery_methods: enabledDeliveryMethods,
     size_guide: sizeGuide,
     updated_at: new Date().toISOString(),
+  };
+
+  const handleToggleDeliveryMethod = (method: DeliveryMethod) => {
+    const isEnabled = enabledDeliveryMethods.includes(method);
+    if (isEnabled) {
+      if (enabledDeliveryMethods.length <= 1) {
+        setDeliveryNotice('Debe haber al menos una modalidad de entrega activa');
+        return;
+      }
+      setDeliveryNotice(null);
+      setEnabledDeliveryMethods((prev) => prev.filter((m) => m !== method));
+    } else {
+      setDeliveryNotice(null);
+      setEnabledDeliveryMethods((prev) =>
+        DELIVERY_METHODS.filter((m) => m === method || prev.includes(m))
+      );
+    }
   };
 
   const handleSizeMeasureChange = (
@@ -114,6 +145,7 @@ export function AdminConfigPage() {
         campaign_mode: campaignMode,
         banner_text: bannerText.trim(),
         featured_collection_id: featuredCollectionId || null,
+        enabled_delivery_methods: enabledDeliveryMethods,
         size_guide: sizeGuide,
       });
       setToastMsg('Configuración guardada y aplicada en tienda');
@@ -367,6 +399,55 @@ export function AdminConfigPage() {
             </tbody>
           </table>
         </div>
+      </section>
+
+      {/* Tarjeta 4: Modalidades de Entrega en Carrito */}
+      <section className="rounded-2xl bg-[#141414]/92 backdrop-blur-sm border border-[#262626]/90 p-4 sm:p-6 space-y-4">
+        <div className="flex items-center justify-between gap-3 border-b border-border-subtle pb-3">
+          <div className="flex items-center gap-2">
+            <Truck className="w-4 h-4 text-accent-sand" />
+            <h2 className="font-display font-extrabold text-sm uppercase tracking-wider text-text-primary">
+              Modalidades de Entrega en Carrito
+            </h2>
+          </div>
+          <span className="text-[11px] text-text-secondary tabular-nums-data">
+            {enabledDeliveryMethods.length} de {DELIVERY_METHODS.length} activas
+          </span>
+        </div>
+
+        <p className="text-xs text-text-secondary">
+          Selecciona qué métodos de entrega verá el cliente al finalizar su
+          pedido en el carrito.
+        </p>
+
+        <div className="flex flex-wrap gap-2">
+          {DELIVERY_METHODS.map((method) => {
+            const active = enabledDeliveryMethods.includes(method);
+            return (
+              <button
+                key={method}
+                type="button"
+                role="switch"
+                aria-checked={active}
+                onClick={() => handleToggleDeliveryMethod(method)}
+                className={`inline-flex items-center gap-2 min-h-[42px] px-3.5 py-2 rounded-xl border text-xs font-medium transition-colors active:scale-95 ${
+                  active
+                    ? 'bg-accent-sand border-accent-sand text-accent-ink font-display font-bold'
+                    : 'bg-bg-primary border-border-subtle text-text-secondary hover:text-text-primary hover:border-[#D8C7B2]/40'
+                }`}
+              >
+                {active && <Check className="w-3.5 h-3.5 shrink-0" />}
+                <span>{method}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {deliveryNotice && (
+          <p role="alert" className="text-xs text-accent-sand">
+            {deliveryNotice}
+          </p>
+        )}
       </section>
 
       <Toast message={toastMsg} onDismiss={() => setToastMsg(null)} />

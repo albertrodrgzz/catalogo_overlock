@@ -98,6 +98,7 @@ export const MOCK_STORE_CONFIG: StoreConfig = {
   campaign_mode: true,
   banner_text: 'PREVENTA F1 ABIERTA • RESERVA CON 50%',
   featured_collection_id: 'col-f1',
+  enabled_delivery_methods: ['Retiro en Ciudad Bolívar'],
   size_guide: {
     S: { width_cm: 48, length_cm: 68 },
     M: { width_cm: 51, length_cm: 71 },

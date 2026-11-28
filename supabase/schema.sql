@@ -73,6 +73,11 @@ CREATE TABLE IF NOT EXISTS public.store_config (
   campaign_mode boolean NOT NULL DEFAULT false,
   banner_text text NOT NULL DEFAULT '',
   featured_collection_id uuid REFERENCES public.collections(id) ON DELETE SET NULL,
+  enabled_delivery_methods text[] NOT NULL DEFAULT ARRAY['Retiro en Ciudad Bolívar']::text[]
+    CHECK (
+      enabled_delivery_methods <@ ARRAY['Retiro en Ciudad Bolívar', 'Delivery local', 'Envío nacional']::text[]
+      AND cardinality(enabled_delivery_methods) > 0
+    ),
   size_guide jsonb NOT NULL DEFAULT '{
     "S":  { "width_cm": 48, "length_cm": 68 },
     "M":  { "width_cm": 51, "length_cm": 71 },

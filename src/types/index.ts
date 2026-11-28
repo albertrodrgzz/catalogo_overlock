@@ -74,6 +74,7 @@ export interface StoreConfig {
   campaign_mode: boolean;
   banner_text: string;
   featured_collection_id: string | null;
+  enabled_delivery_methods: DeliveryMethod[];
   size_guide: SizeGuide;
   updated_at: string;
 }

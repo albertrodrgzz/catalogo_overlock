@@ -8,7 +8,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { getCartLineId, MAX_RETAIL_ON_DEMAND, useCart } from '../../context/CartContext';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import { useModalBackHandler } from '../../hooks/useModalBackHandler';
@@ -160,13 +160,28 @@ export function CartDrawer({ storeConfig }: CartDrawerProps) {
     clearCart,
   } = useCart();
 
+  const activeDeliveryMethods = useMemo<DeliveryMethod[]>(() => {
+    const configured = storeConfig?.enabled_delivery_methods;
+    if (!configured || configured.length === 0) {
+      return ['Retiro en Ciudad Bolívar'];
+    }
+    const ordered = DELIVERY_METHODS.filter((m) => configured.includes(m));
+    return ordered.length > 0 ? ordered : ['Retiro en Ciudad Bolívar'];
+  }, [storeConfig?.enabled_delivery_methods]);
+
   const [customerName, setCustomerName] = useState('');
   const [nameError, setNameError] = useState<string | null>(null);
   const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>(
-    'Retiro en Ciudad Bolívar'
+    activeDeliveryMethods[0]
   );
   const [paymentMethod, setPaymentMethod] =
     useState<PaymentMethod>('Pago Móvil BCV');
+
+  useEffect(() => {
+    if (!activeDeliveryMethods.includes(deliveryMethod)) {
+      setDeliveryMethod(activeDeliveryMethods[0]);
+    }
+  }, [activeDeliveryMethods, deliveryMethod, isCartOpen]);
 
   useBodyScrollLock(isCartOpen);
   useModalBackHandler(isCartOpen, closeCart);
@@ -448,7 +463,7 @@ export function CartDrawer({ storeConfig }: CartDrawerProps) {
                     Tipo de entrega
                   </span>
                   <div className="flex flex-wrap gap-1.5">
-                    {DELIVERY_METHODS.map((method) => {
+                    {activeDeliveryMethods.map((method) => {
                       const active = deliveryMethod === method;
                       return (
                         <button
