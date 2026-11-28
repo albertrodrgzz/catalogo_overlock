@@ -179,18 +179,20 @@ export function FilterBar({
             <Search className="w-4 h-4 text-text-secondary absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
+              inputMode="search"
+              enterKeyHint="search"
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder="Buscar modelo o SKU (ej. Ferrari, F1-FER-01)..."
               autoFocus
-              className="w-full min-h-[42px] pl-9 pr-9 py-2 rounded-xl bg-[#141414]/88 backdrop-blur-md border border-[#262626]/90 text-base sm:text-sm text-text-primary placeholder:text-text-secondary/60 focus:outline-none focus:border-accent-sand/60"
+              className="w-full min-h-[42px] pl-9 pr-10 py-2 rounded-xl appearance-none bg-[#141414] border border-[#262626] text-base sm:text-sm text-[#F5F5F5] caret-[#D8C7B2] placeholder:text-text-secondary/60 focus:outline-none focus:border-accent-sand/60"
             />
             {searchQuery.length > 0 && (
               <button
                 type="button"
                 onClick={() => onSearchChange('')}
                 aria-label="Limpiar búsqueda"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-text-secondary hover:text-text-primary"
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center rounded-lg text-text-secondary hover:text-text-primary active:scale-95 transition-transform"
               >
                 <X className="w-4 h-4" />
               </button>
