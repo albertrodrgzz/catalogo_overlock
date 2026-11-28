@@ -353,6 +353,7 @@ export function ProductDetailModal({
     );
     setDraftQuantities({ S: 0, M: 0, L: 0, XL: 0 });
     setSelectedSize(null);
+    setPreorderOverrides({});
     setJustAddedBanner(true);
     if (addedTimerRef.current !== null) {
       window.clearTimeout(addedTimerRef.current);

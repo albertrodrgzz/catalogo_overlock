@@ -184,5 +184,13 @@ export const onRequestGet = async (
       });
   }
 
-  return rewriter.transform(baseResponse);
+  const transformed = rewriter.transform(baseResponse);
+  const headers = new Headers(transformed.headers);
+  headers.set('Cache-Control', 'public, max-age=300, s-maxage=300');
+
+  return new Response(transformed.body, {
+    status: transformed.status,
+    statusText: transformed.statusText,
+    headers,
+  });
 };
