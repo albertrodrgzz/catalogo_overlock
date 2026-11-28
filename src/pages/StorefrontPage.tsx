@@ -148,6 +148,21 @@ export function StorefrontPage() {
     [products, activeModality]
   );
 
+  const visibleCollections = useMemo(() => {
+    const activeIds = new Set(modalityProducts.map((p) => p.collection_id));
+    return orderedCollections.filter((col) => activeIds.has(col.id));
+  }, [orderedCollections, modalityProducts]);
+
+  useEffect(() => {
+    if (loading) return;
+    if (
+      selectedCollectionId !== 'all' &&
+      !visibleCollections.some((col) => col.id === selectedCollectionId)
+    ) {
+      setSelectedCollectionId('all');
+    }
+  }, [loading, selectedCollectionId, visibleCollections]);
+
   const inmediataCount = useMemo(
     () =>
       products.filter(
@@ -312,7 +327,7 @@ export function StorefrontPage() {
           />
 
           <FilterBar
-            collections={orderedCollections}
+            collections={visibleCollections}
             selectedCollectionId={selectedCollectionId}
             onSelectCollection={setSelectedCollectionId}
             availableSizes={availableSizes}
