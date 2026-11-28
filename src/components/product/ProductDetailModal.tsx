@@ -186,47 +186,13 @@ export function ProductDetailModal({
       addedTimerRef.current = null;
     }
 
-    const firstAvailable = product.enabled_sizes.find((size) => {
-      if (isBasePreorder) {
-        return product.preorder_sizes?.[size] !== false;
-      }
-      return (
-        Number(product.stock_by_size?.[size] ?? 0) > 0 ||
-        product.preorder_sizes?.[size] !== false
-      );
-    });
-
-    const initialSize = firstAvailable ?? product.enabled_sizes[0] ?? null;
-    setSelectedSize(initialSize);
-
-    const nextDraft: Partial<Record<SizeKey, number>> = {
+    setSelectedSize(null);
+    setDraftQuantities({
       S: 0,
       M: 0,
       L: 0,
       XL: 0,
-    };
-    if (initialSize) {
-      const sizeStock =
-        product.modality === 'inmediata'
-          ? Math.max(0, Number(product.stock_by_size?.[initialSize] ?? 0))
-          : 0;
-      const inCartImm =
-        product.modality === 'inmediata'
-          ? getItemQuantity(product.id, initialSize, 'inmediata')
-          : 0;
-      const remImm = Math.max(0, sizeStock - inCartImm);
-      const preorderOk = product.preorder_sizes?.[initialSize] !== false;
-      const isInitPreorder =
-        isBasePreorder || (preorderOk && (sizeStock === 0 || remImm <= 0));
-      const initialCap = isInitPreorder
-        ? Math.max(0, MAX_RETAIL_ON_DEMAND - bajoPedidoUnits)
-        : remImm;
-      if (initialCap >= 1) {
-        nextDraft[initialSize] = 1;
-      }
-    }
-    setDraftQuantities(nextDraft);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    });
   }, [product, isBasePreorder, onRecordView]);
 
   // Cierre con Escape (solo si el Lightbox de zoom no está abierto)
@@ -928,11 +894,13 @@ export function ProductDetailModal({
                 <ShoppingBag className="w-4 h-4 shrink-0" />
                 <span className="whitespace-nowrap">
                   {totalDraftQty === 0
-                    ? isInmediataAtMax
-                      ? 'Ya tienes el stock máximo en tu carrito'
-                      : isPreorderAtMax
-                        ? `Tope detal alcanzado (máx. ${MAX_RETAIL_ON_DEMAND})`
-                        : 'Selecciona cantidad'
+                    ? !selectedSize
+                      ? 'Selecciona una talla'
+                      : isInmediataAtMax
+                        ? 'Ya tienes el stock máximo en tu carrito'
+                        : isPreorderAtMax
+                          ? `Tope detal alcanzado (máx. ${MAX_RETAIL_ON_DEMAND})`
+                          : 'Selecciona cantidad'
                     : draftEntries.length === 1
                       ? draftEntries[0].modality === 'bajo_pedido'
                         ? `APARTAR ${draftEntries[0].qty}× TALLA ${draftEntries[0].size} (50%)`
