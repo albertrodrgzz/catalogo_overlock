@@ -66,7 +66,8 @@ export function buildWhatsappMessage({
 
   if (breakdown.hasPreorderItems) {
     lines.push(
-      `*Saldo pendiente contra entrega:* $${formatLineAmount(breakdown.balanceOnDelivery)} BCV`
+      `*Saldo pendiente contra entrega:* $${formatLineAmount(breakdown.balanceOnDelivery)} BCV`,
+      '_Nota: Tallas bajo pedido sujetas a confirmación de disponibilidad antes del 50% de abono._'
     );
   }
 

@@ -540,6 +540,14 @@ export function CartDrawer({ storeConfig }: CartDrawerProps) {
               )}
             </div>
 
+            {hasPreorderItems && (
+              <p className="rounded-xl bg-bg-primary/80 border border-accent-sand/25 px-3 py-2 text-[11px] text-text-secondary leading-relaxed">
+                Disponibilidad sujeta a confirmación: al enviar tu pedido
+                verificaremos tu talla al momento antes de coordinar el{' '}
+                <strong className="text-accent-sand">50% de abono</strong>.
+              </p>
+            )}
+
             <button
               type="button"
               onClick={handleCheckout}

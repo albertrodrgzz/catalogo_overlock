@@ -2,6 +2,7 @@ import { AnimatePresence, m } from 'framer-motion';
 import {
   ArrowLeft,
   Check,
+  Info,
   Maximize2,
   Minus,
   Plus,
@@ -771,11 +772,15 @@ export function ProductDetailModal({
 
                 {effectiveModality === 'bajo_pedido' && (
                   <div className="space-y-1.5">
-                    <p className="text-xs text-text-secondary">
-                      Se aparta con el{' '}
-                      <strong className="text-accent-sand">50% de abono</strong>.
-                      El 50% restante se cancela contra entrega.
-                    </p>
+                    <div className="rounded-xl bg-[#141414]/90 border border-accent-sand/25 px-3 py-2.5 flex items-start gap-2">
+                      <Info className="w-3.5 h-3.5 text-accent-sand shrink-0 mt-0.5" />
+                      <p className="text-xs text-text-secondary leading-relaxed">
+                        Tallas sujetas a confirmación: verificamos disponibilidad
+                        exacta antes de solicitar tu{' '}
+                        <strong className="text-accent-sand">50% de abono</strong>.
+                        El 50% restante se cancela contra entrega.
+                      </p>
+                    </div>
 
                     {!isBasePreorder &&
                       selectedSize &&
