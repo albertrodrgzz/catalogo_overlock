@@ -38,7 +38,7 @@ export function Footer({ storeConfig }: FooterProps) {
   const whatsappUrl = `https://wa.me/${cleanPhone}?text=${whatsappText}`;
 
   return (
-    <footer className="border-t border-border-subtle/80 bg-[#0A0A0A]/75 backdrop-blur-md py-8 px-4">
+    <footer className="border-t border-border-subtle/80 bg-[#0A0A0A]/92 py-8 px-4">
       <div className="max-w-6xl mx-auto flex flex-col items-center text-center gap-3.5">
         {!logoError ? (
           <img

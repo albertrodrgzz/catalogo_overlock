@@ -323,8 +323,8 @@ export function StorefrontPage() {
         onLogoClick={handleClearFilters}
       />
 
-      {/* Encabezado editorial superior transparente sobre textura global */}
-      <section className="border-b border-border-subtle/70 bg-[#0A0A0A]/40 backdrop-blur-[2px]">
+      {/* Encabezado editorial superior sólido semitransparente */}
+      <section className="border-b border-border-subtle/70 bg-[#0A0A0A]/85">
         <div className="max-w-6xl mx-auto px-3.5 sm:px-6 py-4 sm:py-5 space-y-3.5">
           <div className="flex items-baseline justify-between gap-2">
             <div>
@@ -340,7 +340,9 @@ export function StorefrontPage() {
                 ? '...'
                 : loadError && products.length === 0
                   ? 'Sin conexión'
-                  : `${filteredProducts.length} modelos`}
+                  : `${filteredProducts.length} ${
+                      filteredProducts.length === 1 ? 'modelo' : 'modelos'
+                    }`}
             </span>
           </div>
 

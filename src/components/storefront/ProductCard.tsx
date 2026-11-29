@@ -1,10 +1,8 @@
 import { Images } from 'lucide-react';
-import { m } from 'framer-motion';
 import { memo } from 'react';
 import { isProductSoldOut } from '../../services/catalogService';
 import type { Product, SizeKey, StoreConfig } from '../../types';
 import { formatPriceBcv } from '../../utils/formatters';
-import { IOS_EASE } from '../../utils/motion';
 import { getScarcityLabel } from '../../utils/stock';
 
 interface ProductCardProps {
@@ -45,15 +43,7 @@ export const ProductCard = memo(function ProductCard({
   const showLastUnitBadge = scarcityLabel === 'Última unidad' && !soldOut;
 
   return (
-    <m.article
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{
-        duration: 0.22,
-        ease: IOS_EASE,
-        delay: Math.min(index * 0.03, 0.24),
-      }}
-      whileTap={{ scale: 0.975 }}
+    <article
       role="button"
       tabIndex={0}
       onClick={() => onSelectProduct(product, soldOut)}
@@ -63,7 +53,7 @@ export const ProductCard = memo(function ProductCard({
           onSelectProduct(product, soldOut);
         }
       }}
-      className="group cursor-pointer h-full flex flex-col gap-2.5 p-2 sm:p-2.5 rounded-2xl bg-[#141414]/95 border border-[#262626]/90 hover:border-[#D8C7B2]/40 transition-colors duration-200 focus-within:ring-1 focus-within:ring-accent-sand focus:outline-none focus-visible:ring-1 focus-visible:ring-accent-sand [content-visibility:auto] [contain-intrinsic-size:auto_360px]"
+      className="group cursor-pointer h-full flex flex-col gap-2.5 p-2 sm:p-2.5 rounded-2xl bg-[#141414]/95 border border-[#262626]/90 hover:border-[#D8C7B2]/40 active:scale-[0.98] transition-[transform,border-color] duration-150 focus-within:ring-1 focus-within:ring-accent-sand focus:outline-none focus-visible:ring-1 focus-visible:ring-accent-sand"
     >
       {/* Contenedor aspect-[4/5] fijo para CLS = 0 */}
       <div className="relative aspect-[4/5] w-full overflow-hidden rounded-xl bg-[#141414] border border-border-subtle/70">
@@ -73,7 +63,7 @@ export const ProductCard = memo(function ProductCard({
           loading={isAboveFold ? 'eager' : 'lazy'}
           fetchPriority={isAboveFold ? 'high' : 'auto'}
           decoding="async"
-          className={`w-full h-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03] will-change-transform ${
+          className={`w-full h-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03] ${
             soldOut ? 'opacity-45 grayscale-[30%]' : ''
           }`}
         />
@@ -156,6 +146,6 @@ export const ProductCard = memo(function ProductCard({
           )}
         </div>
       </div>
-    </m.article>
+    </article>
   );
 });
