@@ -140,6 +140,17 @@ function CartLineCard({
   );
 }
 
+const CUSTOMER_NAME_STORAGE_KEY = 'overlock_customer_name';
+
+function readStoredCustomerName(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    return window.localStorage.getItem(CUSTOMER_NAME_STORAGE_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
 export function CartDrawer({ storeConfig }: CartDrawerProps) {
   const {
     items,
@@ -169,13 +180,30 @@ export function CartDrawer({ storeConfig }: CartDrawerProps) {
     return ordered.length > 0 ? ordered : ['Retiro en Ciudad Bolívar'];
   }, [storeConfig?.enabled_delivery_methods]);
 
-  const [customerName, setCustomerName] = useState('');
+  const [customerName, setCustomerName] = useState<string>(readStoredCustomerName);
   const [nameError, setNameError] = useState<string | null>(null);
   const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>(
     activeDeliveryMethods[0]
   );
   const [paymentMethod, setPaymentMethod] =
     useState<PaymentMethod>('Pago Móvil BCV');
+  const [orderSent, setOrderSent] = useState(false);
+
+  useEffect(() => {
+    try {
+      if (customerName.trim().length > 0) {
+        window.localStorage.setItem(CUSTOMER_NAME_STORAGE_KEY, customerName);
+      } else {
+        window.localStorage.removeItem(CUSTOMER_NAME_STORAGE_KEY);
+      }
+    } catch {
+      // Silencioso si localStorage está restringido
+    }
+  }, [customerName]);
+
+  useEffect(() => {
+    setOrderSent(false);
+  }, [items, isCartOpen]);
 
   useEffect(() => {
     if (!activeDeliveryMethods.includes(deliveryMethod)) {
@@ -219,6 +247,7 @@ export function CartDrawer({ storeConfig }: CartDrawerProps) {
     });
 
     openWhatsappUrl(whatsappUrl);
+    setOrderSent(true);
   };
 
   return (
@@ -481,6 +510,11 @@ export function CartDrawer({ storeConfig }: CartDrawerProps) {
                       );
                     })}
                   </div>
+                  {paymentMethod === 'Pago Móvil BCV' && (
+                    <p className="text-[11px] text-text-secondary">
+                      Calculado a tasa oficial BCV del día.
+                    </p>
+                  )}
                 </div>
 
                 <div className="space-y-1.5">
@@ -506,6 +540,11 @@ export function CartDrawer({ storeConfig }: CartDrawerProps) {
                       );
                     })}
                   </div>
+                  {paymentMethod === 'Pago Móvil BCV' && (
+                    <p className="text-[11px] text-text-secondary">
+                      Calculado a tasa oficial BCV del día.
+                    </p>
+                  )}
                 </div>
               </section>
             </>
@@ -561,6 +600,24 @@ export function CartDrawer({ storeConfig }: CartDrawerProps) {
                 verificaremos tu talla al momento antes de coordinar el{' '}
                 <strong className="text-accent-sand">50% de abono</strong>.
               </p>
+            )}
+
+            {orderSent && (
+              <div className="rounded-xl bg-[#141414] border border-accent-sand/40 px-3 py-2.5 flex items-center justify-between gap-2.5">
+                <p className="text-[11px] text-text-primary leading-snug">
+                  ¡Pedido abierto en WhatsApp! ¿Ya enviaste tu mensaje?
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearCart();
+                    setOrderSent(false);
+                  }}
+                  className="shrink-0 min-h-[36px] px-3 rounded-lg bg-bg-primary border border-[#262626] hover:border-accent-sand/50 font-display font-bold text-[11px] text-accent-sand whitespace-nowrap active:scale-95 transition-transform"
+                >
+                  Vaciar carrito
+                </button>
+              </div>
             )}
 
             <button

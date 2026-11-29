@@ -11,6 +11,7 @@ import { Header } from '../components/storefront/Header';
 import { ModalityTabs } from '../components/storefront/ModalityTabs';
 import { ProductGrid } from '../components/storefront/ProductGrid';
 import { RecentlyViewedStrip } from '../components/storefront/RecentlyViewedStrip';
+import { TrustAndFaqSection } from '../components/storefront/TrustAndFaqSection';
 import { FloatingDock } from '../components/ui/FloatingDock';
 import { Toast } from '../components/ui/Toast';
 import { useCart } from '../context/CartContext';
@@ -396,9 +397,11 @@ export function StorefrontPage() {
         {activeModality === 'bajo_pedido' && !loading && (
           <ExtendedArchiveCard storeConfig={storeConfig} />
         )}
+
+        <TrustAndFaqSection onOpenSizeGuide={handleOpenQualityModal} />
       </main>
 
-      <Footer />
+      <Footer storeConfig={storeConfig} />
 
       <ProductDetailModal
         product={selectedProduct?.product ?? null}
