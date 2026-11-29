@@ -111,6 +111,8 @@ export interface AnalyticsEventRecord {
   selected_size: SizeKey | null;
   modality: Modality | null;
   quantity: number;
+  utm_source?: string | null;
+  utm_campaign?: string | null;
   created_at: string;
 }
 
@@ -122,6 +124,15 @@ export interface AnalyticsTopItem {
   size_breakdown: Partial<Record<SizeKey, number>>;
 }
 
+export interface AnalyticsTrafficSource {
+  source: string;
+  campaign: string | null;
+  views: number;
+  addToCart: number;
+  checkouts: number;
+  totalEvents: number;
+}
+
 export interface AnalyticsDashboardData {
   totalActiveProducts: number;
   inmediataInStockCount: number;
@@ -131,4 +142,5 @@ export interface AnalyticsDashboardData {
   topViews: AnalyticsTopItem[];
   topAddToCart: AnalyticsTopItem[];
   topCheckout: AnalyticsTopItem[];
+  trafficSources: AnalyticsTrafficSource[];
 }

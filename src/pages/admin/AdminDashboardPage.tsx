@@ -1,5 +1,6 @@
 import {
   Activity,
+  Compass,
   Eye,
   MessageCircle,
   Package,
@@ -284,6 +285,75 @@ export function AdminDashboardPage() {
             unitLabel="unidades"
           />
         </div>
+      )}
+
+      {/* Origen de Tráfico (UTMs) */}
+      {!loading && (
+        <section className="rounded-2xl bg-[#141414]/92 backdrop-blur-sm border border-[#262626]/90 p-4 sm:p-5 space-y-4">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h2 className="font-display font-extrabold text-sm uppercase tracking-wide text-text-primary">
+                Origen de Tráfico (UTMs)
+              </h2>
+              <p className="text-[11px] text-text-secondary">
+                Canales y campañas que generan vistas, carrito y pedidos por WhatsApp
+              </p>
+            </div>
+            <div className="p-2 rounded-lg bg-bg-primary border border-border-subtle text-accent-sand">
+              <Compass className="w-4 h-4" />
+            </div>
+          </div>
+
+          {(data?.trafficSources ?? []).length === 0 ? (
+            <p className="py-4 text-center text-xs text-text-secondary">
+              Sin eventos registrados en este rango.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {data!.trafficSources.map((src) => (
+                <div
+                  key={`${src.source}::${src.campaign ?? ''}`}
+                  className="p-3 rounded-xl bg-bg-primary/70 border border-border-subtle flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                >
+                  <div className="min-w-0 flex flex-wrap items-center gap-2">
+                    <span className="font-display font-bold text-xs text-text-primary truncate">
+                      {src.source}
+                    </span>
+                    {src.campaign && (
+                      <span className="px-2 py-0.5 rounded-md bg-accent-sand/15 border border-accent-sand/30 text-accent-sand font-medium text-[10px] truncate">
+                        {src.campaign}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5 text-[10px] tabular-nums-data shrink-0">
+                    <span className="px-2 py-0.5 rounded-md bg-bg-surface border border-border-subtle text-text-secondary">
+                      Vistas: <strong className="text-text-primary">{src.views}</strong>
+                    </span>
+                    <span className="px-2 py-0.5 rounded-md bg-bg-surface border border-border-subtle text-text-secondary">
+                      Carrito: <strong className="text-text-primary">{src.addToCart}</strong>
+                    </span>
+                    <span className="px-2 py-0.5 rounded-md bg-accent-sand/15 border border-accent-sand/35 text-accent-sand font-semibold">
+                      WhatsApp: <strong>{src.checkouts}</strong>
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {(data?.trafficSources ?? []).every(
+            (s) => s.source === 'Directo / Orgánico' && !s.campaign
+          ) && (
+            <p className="text-[11px] text-text-secondary border-t border-border-subtle pt-3">
+              Usa enlaces con{' '}
+              <code className="px-1.5 py-0.5 rounded bg-bg-primary text-accent-sand">
+                ?utm_source=ig_story&amp;utm_campaign=f1
+              </code>{' '}
+              en tus historias para medir qué contenido convierte más.
+            </p>
+          )}
+        </section>
       )}
     </div>
   );

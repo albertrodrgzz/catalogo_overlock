@@ -5,6 +5,7 @@ import type {
   AnalyticsEventRecord,
   AnalyticsEventType,
   AnalyticsTopItem,
+  AnalyticsTrafficSource,
   CartItem,
   Modality,
   Product,
@@ -15,13 +16,23 @@ import { isProductSoldOut } from './catalogService';
 const VIEWED_SESSION_KEY = 'overlock_viewed_products_v1';
 const UTM_SOURCE_KEY = 'overlock_utm_source';
 const UTM_CAMPAIGN_KEY = 'overlock_utm_campaign';
+const THROTTLE_WINDOW_MS = 60_000;
+const MAX_EVENTS_PER_WINDOW = 20;
+
+let recentEventTimestamps: number[] = [];
+
+function sanitizeUtmValue(raw: string | null): string | null {
+  if (!raw) return null;
+  const cleaned = raw.trim().toLowerCase().slice(0, 64);
+  return cleaned.length > 0 ? cleaned : null;
+}
 
 export function captureUtmParams(): void {
   if (typeof window === 'undefined') return;
   try {
     const params = new URLSearchParams(window.location.search);
-    const source = params.get('utm_source')?.trim();
-    const campaign = params.get('utm_campaign')?.trim();
+    const source = sanitizeUtmValue(params.get('utm_source'));
+    const campaign = sanitizeUtmValue(params.get('utm_campaign'));
     if (source) {
       window.sessionStorage.setItem(UTM_SOURCE_KEY, source);
     }
@@ -36,8 +47,12 @@ export function captureUtmParams(): void {
 function getStoredUtm(): { utm_source?: string; utm_campaign?: string } {
   if (typeof window === 'undefined') return {};
   try {
-    const utmSource = window.sessionStorage.getItem(UTM_SOURCE_KEY)?.trim();
-    const utmCampaign = window.sessionStorage.getItem(UTM_CAMPAIGN_KEY)?.trim();
+    const utmSource = sanitizeUtmValue(
+      window.sessionStorage.getItem(UTM_SOURCE_KEY)
+    );
+    const utmCampaign = sanitizeUtmValue(
+      window.sessionStorage.getItem(UTM_CAMPAIGN_KEY)
+    );
     const result: { utm_source?: string; utm_campaign?: string } = {};
     if (utmSource) result.utm_source = utmSource;
     if (utmCampaign) result.utm_campaign = utmCampaign;
@@ -88,14 +103,35 @@ function dispatchEventFireAndForget(
 ): void {
   if (records.length === 0) return;
 
+  const now = Date.now();
+  recentEventTimestamps = recentEventTimestamps.filter(
+    (ts) => now - ts < THROTTLE_WINDOW_MS
+  );
+  const availableSlots = Math.max(
+    0,
+    MAX_EVENTS_PER_WINDOW - recentEventTimestamps.length
+  );
+  if (availableSlots === 0) return;
+
+  const allowedRecords = records.slice(0, availableSlots);
+  for (let i = 0; i < allowedRecords.length; i += 1) {
+    recentEventTimestamps.push(now);
+  }
+
+  const utm = getStoredUtm();
+  const hasUtm = Boolean(utm.utm_source || utm.utm_campaign);
+  const enrichedRecords = hasUtm
+    ? allowedRecords.map((rec) => ({ ...rec, ...utm }))
+    : allowedRecords;
+
   if (isMockMode || !supabase) {
     try {
       const existing = mockStorage.getAnalytics();
-      const now = new Date().toISOString();
-      const created: AnalyticsEventRecord[] = records.map((rec) => ({
+      const createdAt = new Date().toISOString();
+      const created: AnalyticsEventRecord[] = enrichedRecords.map((rec) => ({
         ...rec,
         id: `evt-${crypto.randomUUID()}`,
-        created_at: now,
+        created_at: createdAt,
       }));
       mockStorage.saveAnalytics([...existing, ...created]);
     } catch {
@@ -104,12 +140,6 @@ function dispatchEventFireAndForget(
     return;
   }
 
-  const utm = getStoredUtm();
-  const hasUtm = Boolean(utm.utm_source || utm.utm_campaign);
-  const enrichedRecords = hasUtm
-    ? records.map((rec) => ({ ...rec, ...utm }))
-    : records;
-
   void Promise.resolve(
     supabase
       .from('analytics_events')
@@ -117,7 +147,7 @@ function dispatchEventFireAndForget(
       .then(({ error }) => {
         if (error && hasUtm && supabase) {
           void Promise.resolve(
-            supabase.from('analytics_events').insert(records)
+            supabase.from('analytics_events').insert(allowedRecords)
           ).catch(() => {});
         }
       })
@@ -232,6 +262,54 @@ function aggregateEventsTop(
     .slice(0, limit);
 }
 
+function aggregateTrafficSources(
+  events: Array<
+    Pick<
+      AnalyticsEventRecord,
+      'event_type' | 'quantity' | 'utm_source' | 'utm_campaign'
+    >
+  >,
+  limit = 6
+): AnalyticsTrafficSource[] {
+  const map = new Map<string, AnalyticsTrafficSource>();
+
+  for (const ev of events) {
+    const source = ev.utm_source?.trim() || 'Directo / Orgánico';
+    const campaign = ev.utm_campaign?.trim() || null;
+    const key = `${source}::${campaign ?? ''}`;
+
+    const entry = map.get(key) ?? {
+      source,
+      campaign,
+      views: 0,
+      addToCart: 0,
+      checkouts: 0,
+      totalEvents: 0,
+    };
+
+    const qty = Math.max(1, Number(ev.quantity) || 1);
+    entry.totalEvents += 1;
+
+    if (ev.event_type === 'view') {
+      entry.views += qty;
+    } else if (ev.event_type === 'add_to_cart') {
+      entry.addToCart += qty;
+    } else if (ev.event_type === 'checkout') {
+      entry.checkouts += qty;
+    }
+
+    map.set(key, entry);
+  }
+
+  return Array.from(map.values())
+    .sort((a, b) => {
+      if (b.checkouts !== a.checkouts) return b.checkouts - a.checkouts;
+      if (b.views !== a.views) return b.views - a.views;
+      return b.totalEvents - a.totalEvents;
+    })
+    .slice(0, limit);
+}
+
 async function fetchRpcTop(
   eventType: AnalyticsEventType
 ): Promise<AnalyticsTopItem[]> {
@@ -276,6 +354,7 @@ export async function getAnalyticsSummary(
       topViews: aggregateEventsTop(events, products, 'view', 5),
       topAddToCart: aggregateEventsTop(events, products, 'add_to_cart', 5),
       topCheckout: aggregateEventsTop(events, products, 'checkout', 5),
+      trafficSources: aggregateTrafficSources(events, 6),
     };
   }
 
@@ -293,17 +372,35 @@ export async function getAnalyticsSummary(
   const inmediataSoldOutCount = inmediataActive.filter(isProductSoldOut).length;
 
   if (!cutoffIso) {
-    const [topViews, topAddToCart, topCheckout, { count, error: countError }] =
-      await Promise.all([
-        fetchRpcTop('view'),
-        fetchRpcTop('add_to_cart'),
-        fetchRpcTop('checkout'),
-        supabase
-          .from('analytics_events')
-          .select('id', { count: 'exact', head: true }),
-      ]);
+    const [
+      topViews,
+      topAddToCart,
+      topCheckout,
+      { count, error: countError },
+      trafficResult,
+    ] = await Promise.all([
+      fetchRpcTop('view'),
+      fetchRpcTop('add_to_cart'),
+      fetchRpcTop('checkout'),
+      supabase
+        .from('analytics_events')
+        .select('id', { count: 'exact', head: true }),
+      supabase
+        .from('analytics_events')
+        .select('utm_source, utm_campaign, event_type, quantity'),
+    ]);
 
     if (countError) throw countError;
+
+    const trafficRows =
+      !trafficResult.error && Array.isArray(trafficResult.data)
+        ? (trafficResult.data as Array<
+            Pick<
+              AnalyticsEventRecord,
+              'utm_source' | 'utm_campaign' | 'event_type' | 'quantity'
+            >
+          >)
+        : [];
 
     return {
       totalActiveProducts: activeProducts.length,
@@ -315,6 +412,7 @@ export async function getAnalyticsSummary(
       topViews,
       topAddToCart,
       topCheckout,
+      trafficSources: aggregateTrafficSources(trafficRows, 6),
     };
   }
 
@@ -336,5 +434,6 @@ export async function getAnalyticsSummary(
     topViews: aggregateEventsTop(events, allProducts, 'view', 5),
     topAddToCart: aggregateEventsTop(events, allProducts, 'add_to_cart', 5),
     topCheckout: aggregateEventsTop(events, allProducts, 'checkout', 5),
+    trafficSources: aggregateTrafficSources(events, 6),
   };
 }

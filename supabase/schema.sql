@@ -61,9 +61,9 @@ CREATE TABLE IF NOT EXISTS public.analytics_events (
   event_type text NOT NULL CHECK (event_type IN ('view', 'add_to_cart', 'checkout')),
   selected_size text CHECK (selected_size IS NULL OR selected_size IN ('S', 'M', 'L', 'XL')),
   modality text CHECK (modality IS NULL OR modality IN ('inmediata', 'bajo_pedido')),
-  quantity integer NOT NULL DEFAULT 1 CHECK (quantity >= 1),
-  utm_source text,
-  utm_campaign text,
+  quantity integer NOT NULL DEFAULT 1 CHECK (quantity BETWEEN 1 AND 50),
+  utm_source text CHECK (utm_source IS NULL OR length(utm_source) <= 64),
+  utm_campaign text CHECK (utm_campaign IS NULL OR length(utm_campaign) <= 64),
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
@@ -80,6 +80,7 @@ CREATE TABLE IF NOT EXISTS public.store_config (
       enabled_delivery_methods <@ ARRAY['Retiro en Ciudad Bolívar', 'Delivery local', 'Envío nacional']::text[]
       AND cardinality(enabled_delivery_methods) > 0
     ),
+  customer_reviews jsonb NOT NULL DEFAULT '[]'::jsonb,
   size_guide jsonb NOT NULL DEFAULT '{
     "S":  { "width_cm": 48, "length_cm": 68 },
     "M":  { "width_cm": 51, "length_cm": 71 },
@@ -88,6 +89,51 @@ CREATE TABLE IF NOT EXISTS public.store_config (
   }'::jsonb,
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- 3.5 Evolución idempotente sobre instalaciones existentes
+ALTER TABLE public.store_config
+  DROP COLUMN IF EXISTS bcv_rate;
+
+ALTER TABLE public.store_config
+  ADD COLUMN IF NOT EXISTS enabled_delivery_methods text[] NOT NULL DEFAULT ARRAY['Retiro en Ciudad Bolívar']::text[];
+
+ALTER TABLE public.store_config
+  DROP CONSTRAINT IF EXISTS store_config_enabled_delivery_methods_check;
+
+ALTER TABLE public.store_config
+  ADD CONSTRAINT store_config_enabled_delivery_methods_check
+  CHECK (
+    enabled_delivery_methods <@ ARRAY['Retiro en Ciudad Bolívar', 'Delivery local', 'Envío nacional']::text[]
+    AND cardinality(enabled_delivery_methods) > 0
+  );
+
+ALTER TABLE public.store_config
+  ADD COLUMN IF NOT EXISTS customer_reviews jsonb NOT NULL DEFAULT '[]'::jsonb;
+
+ALTER TABLE public.analytics_events
+  ADD COLUMN IF NOT EXISTS utm_source text,
+  ADD COLUMN IF NOT EXISTS utm_campaign text;
+
+ALTER TABLE public.analytics_events
+  DROP CONSTRAINT IF EXISTS analytics_events_quantity_check;
+
+ALTER TABLE public.analytics_events
+  ADD CONSTRAINT analytics_events_quantity_check
+  CHECK (quantity BETWEEN 1 AND 50);
+
+ALTER TABLE public.analytics_events
+  DROP CONSTRAINT IF EXISTS analytics_events_utm_source_check;
+
+ALTER TABLE public.analytics_events
+  ADD CONSTRAINT analytics_events_utm_source_check
+  CHECK (utm_source IS NULL OR length(utm_source) <= 64);
+
+ALTER TABLE public.analytics_events
+  DROP CONSTRAINT IF EXISTS analytics_events_utm_campaign_check;
+
+ALTER TABLE public.analytics_events
+  ADD CONSTRAINT analytics_events_utm_campaign_check
+  CHECK (utm_campaign IS NULL OR length(utm_campaign) <= 64);
 
 -- ============================================================================
 -- 4. Índices optimizados (Storefront & Dashboard Analítico)
@@ -108,6 +154,9 @@ CREATE INDEX IF NOT EXISTS idx_products_active_created
 CREATE INDEX IF NOT EXISTS idx_analytics_product_event_created
   ON public.analytics_events (product_id, event_type, created_at DESC);
 
+CREATE INDEX IF NOT EXISTS idx_analytics_created_at
+  ON public.analytics_events (created_at DESC);
+
 -- ============================================================================
 -- 5. Triggers de actualización automática de updated_at
 -- ============================================================================
@@ -123,6 +172,33 @@ CREATE TRIGGER trg_store_config_updated_at
   BEFORE UPDATE ON public.store_config
   FOR EACH ROW
   EXECUTE FUNCTION public.set_updated_at();
+
+CREATE OR REPLACE FUNCTION public.enforce_analytics_rate_limit()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  recent_count integer;
+BEGIN
+  SELECT COUNT(*)::integer INTO recent_count
+  FROM public.analytics_events
+  WHERE created_at >= now() - interval '1 minute';
+
+  IF recent_count >= 60 THEN
+    RETURN NULL;
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_analytics_rate_limit ON public.analytics_events;
+CREATE TRIGGER trg_analytics_rate_limit
+  BEFORE INSERT ON public.analytics_events
+  FOR EACH ROW
+  EXECUTE FUNCTION public.enforce_analytics_rate_limit();
 
 -- ============================================================================
 -- 6. Row Level Security (RLS) y Políticas Explícitas
@@ -218,7 +294,7 @@ CREATE POLICY "analytics_insert_public"
   TO anon, authenticated
   WITH CHECK (
     event_type IN ('view', 'add_to_cart', 'checkout')
-    AND quantity >= 1
+    AND quantity BETWEEN 1 AND 50
   );
 
 DROP POLICY IF EXISTS "analytics_select_auth" ON public.analytics_events;
