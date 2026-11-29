@@ -1,3 +1,4 @@
+import { WifiOff } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CartDrawer } from '../components/cart/CartDrawer';
 import { ProductDetailModal } from '../components/product/ProductDetailModal';
@@ -38,6 +39,7 @@ export function StorefrontPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [storeConfig, setStoreConfig] = useState<StoreConfig | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const [activeModality, setActiveModality] = useState<Modality>('inmediata');
   const [selectedCollectionId, setSelectedCollectionId] = useState<string | 'all'>('all');
@@ -76,6 +78,7 @@ export function StorefrontPage() {
       setProducts(prods);
       syncWithCatalog(prods);
       setStoreConfig(cfg);
+      setLoadError(null);
 
       if (isInitial && !deepLinkHandledRef.current) {
         deepLinkHandledRef.current = true;
@@ -94,6 +97,10 @@ export function StorefrontPage() {
           }
         }
       }
+    } catch {
+      setLoadError(
+        'No pudimos conectar con el catálogo. Verifica tu conexión e intenta de nuevo.'
+      );
     } finally {
       if (isInitial) setLoading(false);
     }
@@ -315,7 +322,11 @@ export function StorefrontPage() {
               </p>
             </div>
             <span className="text-[11px] font-medium text-text-secondary tabular-nums-data shrink-0">
-              {loading ? '...' : `${filteredProducts.length} modelos`}
+              {loading
+                ? '...'
+                : loadError && products.length === 0
+                  ? 'Sin conexión'
+                  : `${filteredProducts.length} modelos`}
             </span>
           </div>
 
@@ -340,14 +351,39 @@ export function StorefrontPage() {
       </section>
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-3.5 sm:px-6 py-5 sm:py-7 space-y-8">
-        <ProductGrid
-          products={filteredProducts}
-          loading={loading}
-          modality={activeModality}
-          storeConfig={storeConfig}
-          onSelectProduct={handleSelectProduct}
-          onClearFilters={handleClearFilters}
-        />
+        {loadError && products.length === 0 && !loading ? (
+          <div className="rounded-2xl bg-[#141414]/90 border border-[#262626] p-8 text-center space-y-4 max-w-md mx-auto">
+            <WifiOff className="w-9 h-9 text-accent-sand mx-auto" />
+            <div className="space-y-1.5">
+              <h2 className="font-display font-bold text-sm uppercase tracking-wider text-text-primary">
+                Error de conexión
+              </h2>
+              <p className="text-xs text-text-secondary leading-relaxed">
+                {loadError}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setLoadError(null);
+                setLoading(true);
+                void loadCatalog(true);
+              }}
+              className="inline-flex items-center justify-center min-h-[44px] px-6 py-2.5 rounded-full bg-accent-sand text-accent-ink font-display font-extrabold uppercase tracking-wider text-xs hover:opacity-95 active:scale-95 transition-transform duration-150"
+            >
+              Reintentar conexión
+            </button>
+          </div>
+        ) : (
+          <ProductGrid
+            products={filteredProducts}
+            loading={loading}
+            modality={activeModality}
+            storeConfig={storeConfig}
+            onSelectProduct={handleSelectProduct}
+            onClearFilters={handleClearFilters}
+          />
+        )}
 
         {!loading && (
           <RecentlyViewedStrip

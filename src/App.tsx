@@ -2,6 +2,7 @@ import { domAnimation, LazyMotion, MotionConfig } from 'framer-motion';
 import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { EditorialBackdrop } from './components/ui/EditorialBackdrop';
+import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { AuthProvider } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
 import { StorefrontPage } from './pages/StorefrontPage';
@@ -58,42 +59,44 @@ function AdminFallback() {
 
 export function App() {
   return (
-    <LazyMotion features={domAnimation} strict>
-      <MotionConfig reducedMotion="user">
-        <BrowserRouter>
-          <AuthProvider>
-            <CartProvider>
-              <EditorialBackdrop />
-              <Suspense fallback={<AdminFallback />}>
-                <Routes>
-                  {/* Storefront 100% público */}
-                  <Route path="/" element={<StorefrontPage />} />
+    <ErrorBoundary>
+      <LazyMotion features={domAnimation} strict>
+        <MotionConfig reducedMotion="user">
+          <BrowserRouter>
+            <AuthProvider>
+              <CartProvider>
+                <EditorialBackdrop />
+                <Suspense fallback={<AdminFallback />}>
+                  <Routes>
+                    {/* Storefront 100% público */}
+                    <Route path="/" element={<StorefrontPage />} />
 
-                  {/* Login administrativo */}
-                  <Route path="/admin/login" element={<AdminLoginPage />} />
+                    {/* Login administrativo */}
+                    <Route path="/admin/login" element={<AdminLoginPage />} />
 
-                  {/* Rutas privadas protegidas */}
-                  <Route path="/admin" element={<ProtectedRoute />}>
-                    <Route element={<AdminLayout />}>
-                      <Route index element={<AdminDashboardPage />} />
-                      <Route path="productos" element={<AdminProductsPage />} />
-                      <Route
-                        path="colecciones"
-                        element={<AdminCollectionsPage />}
-                      />
-                      <Route path="config" element={<AdminConfigPage />} />
+                    {/* Rutas privadas protegidas */}
+                    <Route path="/admin" element={<ProtectedRoute />}>
+                      <Route element={<AdminLayout />}>
+                        <Route index element={<AdminDashboardPage />} />
+                        <Route path="productos" element={<AdminProductsPage />} />
+                        <Route
+                          path="colecciones"
+                          element={<AdminCollectionsPage />}
+                        />
+                        <Route path="config" element={<AdminConfigPage />} />
+                      </Route>
                     </Route>
-                  </Route>
 
-                  {/* Cualquier ruta desconocida redirige limpiamente a / */}
-                  <Route path="*" element={<Navigate to="/" replace />} />
-                </Routes>
-              </Suspense>
-            </CartProvider>
-          </AuthProvider>
-        </BrowserRouter>
-      </MotionConfig>
-    </LazyMotion>
+                    {/* Cualquier ruta desconocida redirige limpiamente a / */}
+                    <Route path="*" element={<Navigate to="/" replace />} />
+                  </Routes>
+                </Suspense>
+              </CartProvider>
+            </AuthProvider>
+          </BrowserRouter>
+        </MotionConfig>
+      </LazyMotion>
+    </ErrorBoundary>
   );
 }
 
