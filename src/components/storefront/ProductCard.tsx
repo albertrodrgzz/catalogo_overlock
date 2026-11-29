@@ -1,3 +1,4 @@
+import { Images } from 'lucide-react';
 import { m } from 'framer-motion';
 import { memo } from 'react';
 import { isProductSoldOut } from '../../services/catalogService';
@@ -98,6 +99,16 @@ export const ProductCard = memo(function ProductCard({
               </span>
             )}
           </div>
+        )}
+
+        {product.images.length > 1 && (
+          <span
+            aria-label={`${product.images.length} fotos`}
+            className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded-md bg-black/70 backdrop-blur-sm border border-white/10 text-[10px] font-medium text-text-primary inline-flex items-center gap-1 pointer-events-none tabular-nums-data"
+          >
+            <Images className="w-3 h-3 text-accent-sand shrink-0" />
+            <span>{product.images.length}</span>
+          </span>
         )}
       </div>
 

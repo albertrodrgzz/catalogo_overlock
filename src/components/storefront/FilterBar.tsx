@@ -1,7 +1,7 @@
 import { AnimatePresence, m } from 'framer-motion';
 import { Search, X } from 'lucide-react';
 import { useState } from 'react';
-import type { Collection, SizeKey } from '../../types';
+import type { CatalogSortBy, Collection, SizeKey } from '../../types';
 import { IOS_EASE } from '../../utils/motion';
 
 interface FilterBarProps {
@@ -11,6 +11,8 @@ interface FilterBarProps {
   availableSizes: SizeKey[];
   selectedSize: SizeKey | 'all';
   onSelectSize: (size: SizeKey | 'all') => void;
+  sortBy: CatalogSortBy;
+  onSortChange: (sort: CatalogSortBy) => void;
   searchQuery: string;
   onSearchChange: (query: string) => void;
 }
@@ -22,6 +24,8 @@ export function FilterBar({
   availableSizes,
   selectedSize,
   onSelectSize,
+  sortBy,
+  onSortChange,
   searchQuery,
   onSearchChange,
 }: FilterBarProps) {
@@ -144,26 +148,39 @@ export function FilterBar({
           )}
         </div>
 
-        <m.button
-          type="button"
-          whileTap={{ scale: 0.95 }}
-          transition={{ duration: 0.14, ease: IOS_EASE }}
-          onClick={handleToggleSearch}
-          aria-label={searchOpen ? 'Cerrar buscador' : 'Buscar por nombre o SKU'}
-          aria-expanded={searchOpen}
-          className={`shrink-0 inline-flex items-center gap-1 min-h-[30px] px-3 py-1 rounded-xl border text-xs transition-colors duration-200 ${
-            searchOpen || searchQuery.trim().length > 0
-              ? 'bg-accent-sand/15 border-accent-sand/40 text-accent-sand'
-              : 'bg-[#141414]/88 border-[#262626]/90 text-text-secondary hover:text-text-primary hover:border-[#D8C7B2]/40'
-          }`}
-        >
-          {searchOpen ? (
-            <X className="w-3.5 h-3.5" />
-          ) : (
-            <Search className="w-3.5 h-3.5" />
-          )}
-          <span className="hidden sm:inline">Buscar</span>
-        </m.button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <select
+            value={sortBy}
+            onChange={(e) => onSortChange(e.target.value as CatalogSortBy)}
+            aria-label="Ordenar catálogo"
+            className="appearance-none bg-[#141414] border border-[#262626] text-xs text-text-secondary rounded-xl px-2.5 min-h-[30px] hover:border-[#D8C7B2]/40 focus:outline-none focus:border-accent-sand/60"
+          >
+            <option value="newest">Más nuevos</option>
+            <option value="price_asc">Menor precio</option>
+            <option value="price_desc">Mayor precio</option>
+          </select>
+
+          <m.button
+            type="button"
+            whileTap={{ scale: 0.95 }}
+            transition={{ duration: 0.14, ease: IOS_EASE }}
+            onClick={handleToggleSearch}
+            aria-label={searchOpen ? 'Cerrar buscador' : 'Buscar por nombre o SKU'}
+            aria-expanded={searchOpen}
+            className={`shrink-0 inline-flex items-center gap-1 min-h-[30px] px-3 py-1 rounded-xl border text-xs transition-colors duration-200 ${
+              searchOpen || searchQuery.trim().length > 0
+                ? 'bg-accent-sand/15 border-accent-sand/40 text-accent-sand'
+                : 'bg-[#141414]/88 border-[#262626]/90 text-text-secondary hover:text-text-primary hover:border-[#D8C7B2]/40'
+            }`}
+          >
+            {searchOpen ? (
+              <X className="w-3.5 h-3.5" />
+            ) : (
+              <Search className="w-3.5 h-3.5" />
+            )}
+            <span className="hidden sm:inline">Buscar</span>
+          </m.button>
+        </div>
       </div>
 
       <AnimatePresence initial={false}>

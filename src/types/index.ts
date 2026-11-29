@@ -30,6 +30,8 @@ export type AnalyticsEventType = 'view' | 'add_to_cart' | 'checkout';
 
 export type AnalyticsDateRange = '7d' | '30d' | 'all';
 
+export type CatalogSortBy = 'newest' | 'price_asc' | 'price_desc';
+
 export interface SizeMeasurements {
   width_cm: number;
   length_cm: number;

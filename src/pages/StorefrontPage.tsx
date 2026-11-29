@@ -16,6 +16,7 @@ import { FloatingDock } from '../components/ui/FloatingDock';
 import { Toast } from '../components/ui/Toast';
 import { useCart } from '../context/CartContext';
 import { useRecentlyViewed } from '../hooks/useRecentlyViewed';
+import { captureUtmParams } from '../services/analyticsService';
 import {
   getActiveCollections,
   getActiveProducts,
@@ -24,6 +25,7 @@ import {
 } from '../services/catalogService';
 import {
   SIZE_KEYS,
+  type CatalogSortBy,
   type Collection,
   type Modality,
   type Product,
@@ -45,6 +47,7 @@ export function StorefrontPage() {
   const [activeModality, setActiveModality] = useState<Modality>('inmediata');
   const [selectedCollectionId, setSelectedCollectionId] = useState<string | 'all'>('all');
   const [selectedSize, setSelectedSize] = useState<SizeKey | 'all'>('all');
+  const [sortBy, setSortBy] = useState<CatalogSortBy>('newest');
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
 
@@ -108,6 +111,7 @@ export function StorefrontPage() {
   }, [syncWithCatalog]);
 
   useEffect(() => {
+    captureUtmParams();
     void loadCatalog(true);
 
     const handleFocusRefresh = () => {
@@ -220,9 +224,17 @@ export function StorefrontPage() {
     });
 
     return [...filtered].sort((a, b) => {
-      const aCamp = campaignCollectionIds.has(a.collection_id) ? 0 : 1;
-      const bCamp = campaignCollectionIds.has(b.collection_id) ? 0 : 1;
-      if (aCamp !== bCamp) return aCamp - bCamp;
+      if (sortBy === 'price_asc') {
+        const diff = a.price_bcv - b.price_bcv;
+        if (diff !== 0) return diff;
+      } else if (sortBy === 'price_desc') {
+        const diff = b.price_bcv - a.price_bcv;
+        if (diff !== 0) return diff;
+      } else {
+        const aCamp = campaignCollectionIds.has(a.collection_id) ? 0 : 1;
+        const bCamp = campaignCollectionIds.has(b.collection_id) ? 0 : 1;
+        if (aCamp !== bCamp) return aCamp - bCamp;
+      }
 
       const aTime = Date.parse(a.created_at);
       const bTime = Date.parse(b.created_at);
@@ -238,6 +250,7 @@ export function StorefrontPage() {
     selectedSize,
     debouncedSearchQuery,
     campaignCollectionIds,
+    sortBy,
   ]);
 
   const handleClearFilters = useCallback(() => {
@@ -345,6 +358,8 @@ export function StorefrontPage() {
             availableSizes={availableSizes}
             selectedSize={selectedSize}
             onSelectSize={setSelectedSize}
+            sortBy={sortBy}
+            onSortChange={setSortBy}
             searchQuery={searchQuery}
             onSearchChange={setSearchQuery}
           />

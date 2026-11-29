@@ -13,6 +13,39 @@ import type {
 import { isProductSoldOut } from './catalogService';
 
 const VIEWED_SESSION_KEY = 'overlock_viewed_products_v1';
+const UTM_SOURCE_KEY = 'overlock_utm_source';
+const UTM_CAMPAIGN_KEY = 'overlock_utm_campaign';
+
+export function captureUtmParams(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const source = params.get('utm_source')?.trim();
+    const campaign = params.get('utm_campaign')?.trim();
+    if (source) {
+      window.sessionStorage.setItem(UTM_SOURCE_KEY, source);
+    }
+    if (campaign) {
+      window.sessionStorage.setItem(UTM_CAMPAIGN_KEY, campaign);
+    }
+  } catch {
+    // Silencioso en modo incógnito restringido
+  }
+}
+
+function getStoredUtm(): { utm_source?: string; utm_campaign?: string } {
+  if (typeof window === 'undefined') return {};
+  try {
+    const utmSource = window.sessionStorage.getItem(UTM_SOURCE_KEY)?.trim();
+    const utmCampaign = window.sessionStorage.getItem(UTM_CAMPAIGN_KEY)?.trim();
+    const result: { utm_source?: string; utm_campaign?: string } = {};
+    if (utmSource) result.utm_source = utmSource;
+    if (utmCampaign) result.utm_campaign = utmCampaign;
+    return result;
+  } catch {
+    return {};
+  }
+}
 
 function isAdminRoute(): boolean {
   if (typeof window === 'undefined') return false;
@@ -71,8 +104,23 @@ function dispatchEventFireAndForget(
     return;
   }
 
+  const utm = getStoredUtm();
+  const hasUtm = Boolean(utm.utm_source || utm.utm_campaign);
+  const enrichedRecords = hasUtm
+    ? records.map((rec) => ({ ...rec, ...utm }))
+    : records;
+
   void Promise.resolve(
-    supabase.from('analytics_events').insert(records)
+    supabase
+      .from('analytics_events')
+      .insert(enrichedRecords)
+      .then(({ error }) => {
+        if (error && hasUtm && supabase) {
+          void Promise.resolve(
+            supabase.from('analytics_events').insert(records)
+          ).catch(() => {});
+        }
+      })
   ).catch(() => {
     // Fire-and-forget: nunca bloquea ni interrumpe la navegación
   });

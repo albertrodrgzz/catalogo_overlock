@@ -62,6 +62,8 @@ CREATE TABLE IF NOT EXISTS public.analytics_events (
   selected_size text CHECK (selected_size IS NULL OR selected_size IN ('S', 'M', 'L', 'XL')),
   modality text CHECK (modality IS NULL OR modality IN ('inmediata', 'bajo_pedido')),
   quantity integer NOT NULL DEFAULT 1 CHECK (quantity >= 1),
+  utm_source text,
+  utm_campaign text,
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
