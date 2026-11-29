@@ -1,3 +1,4 @@
+import { MOCK_STORE_CONFIG } from '../data/mockData';
 import { isMockMode, mockStorage, supabase } from '../lib/supabase';
 import type {
   Collection,
@@ -168,7 +169,14 @@ export async function getActiveProducts(): Promise<Product[]> {
 
 export async function getStoreConfig(): Promise<StoreConfig> {
   if (isMockMode || !supabase) {
-    return mockStorage.getStoreConfig();
+    const cfg = mockStorage.getStoreConfig();
+    return {
+      ...cfg,
+      customer_reviews:
+        Array.isArray(cfg.customer_reviews) && cfg.customer_reviews.length > 0
+          ? cfg.customer_reviews
+          : MOCK_STORE_CONFIG.customer_reviews,
+    };
   }
 
   const { data, error } = await supabase
@@ -178,7 +186,14 @@ export async function getStoreConfig(): Promise<StoreConfig> {
     .single();
 
   if (error) throw error;
-  return data as StoreConfig;
+  const cfg = data as StoreConfig;
+  return {
+    ...cfg,
+    customer_reviews:
+      Array.isArray(cfg.customer_reviews) && cfg.customer_reviews.length > 0
+        ? cfg.customer_reviews
+        : MOCK_STORE_CONFIG.customer_reviews,
+  };
 }
 
 // ============================================================================

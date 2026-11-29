@@ -413,7 +413,10 @@ export function StorefrontPage() {
           <ExtendedArchiveCard storeConfig={storeConfig} />
         )}
 
-        <TrustAndFaqSection onOpenSizeGuide={handleOpenQualityModal} />
+        <TrustAndFaqSection
+          reviews={storeConfig?.customer_reviews}
+          onOpenSizeGuide={handleOpenQualityModal}
+        />
       </main>
 
       <Footer storeConfig={storeConfig} />

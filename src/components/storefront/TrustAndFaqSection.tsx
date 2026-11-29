@@ -1,15 +1,11 @@
-import { ChevronDown, Ruler } from 'lucide-react';
+import { BadgeCheck, ChevronDown, Ruler } from 'lucide-react';
 import { useState } from 'react';
+import type { CustomerReview } from '../../types';
 
 interface TrustAndFaqSectionProps {
+  reviews?: CustomerReview[];
   onOpenSizeGuide: () => void;
 }
-
-const REVIEWS = [
-  'Hermano, te voy a ser sincero, me encantó. Se nota la calidad.',
-  'Mano, están súper buenas. La calidad, el cuello, todo bello.',
-  'Hermano, cumplieron las expectativas al 100%.',
-] as const;
 
 const FAQ_ITEMS = [
   {
@@ -36,6 +32,7 @@ const FAQ_ITEMS = [
 ] as const;
 
 export function TrustAndFaqSection({
+  reviews = [],
   onOpenSizeGuide,
 }: TrustAndFaqSectionProps) {
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(null);
@@ -46,33 +43,56 @@ export function TrustAndFaqSection({
       className="pt-4 space-y-6"
     >
       {/* Bloque 1: Reseñas verificadas */}
-      <div className="space-y-3">
-        <h2 className="font-display font-bold text-xs tracking-widest uppercase text-[#A1A1AA]">
-          OPINIONES VERIFICADAS
-        </h2>
+      {reviews.length > 0 && (
+        <div className="space-y-3">
+          <h2 className="font-display font-bold text-xs tracking-widest uppercase text-[#A1A1AA]">
+            OPINIONES VERIFICADAS
+          </h2>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          {REVIEWS.map((quote) => (
-            <article
-              key={quote}
-              className="rounded-2xl bg-[#141414]/90 border border-[#262626] px-4 py-4 flex flex-col justify-between gap-2.5"
-            >
-              <p className="text-xs text-[#F5F5F5]/90 leading-relaxed">
-                <span className="text-[#D8C7B2] font-display font-bold mr-1">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {reviews.map((review) => (
+              <article
+                key={review.id}
+                className="relative overflow-hidden rounded-2xl bg-gradient-to-b from-[#171717] to-[#121212] border border-[#262626] hover:border-[#D8C7B2]/40 transition-colors p-5 flex flex-col justify-between gap-4"
+              >
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-[#D8C7B2]/45 to-transparent pointer-events-none"
+                />
+
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none select-none absolute top-2 right-3.5 font-display font-extrabold text-5xl leading-none text-[#D8C7B2]/20"
+                >
                   “
                 </span>
-                {quote}
-                <span className="text-[#D8C7B2] font-display font-bold ml-1">
-                  ”
-                </span>
-              </p>
-              <span className="text-[10px] text-[#A1A1AA]/70 tracking-wide">
-                Compra verificada · WhatsApp
-              </span>
-            </article>
-          ))}
+
+                <p className="relative z-10 font-medium text-[13px] sm:text-sm text-[#F5F5F5] leading-relaxed pr-5">
+                  {review.text}
+                </p>
+
+                <div className="relative z-10 pt-3 border-t border-[#262626]/80 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="font-display font-bold text-[11px] text-[#F5F5F5] truncate">
+                      {review.author}
+                    </p>
+                    <p className="text-[10px] text-[#A1A1AA] truncate">
+                      {review.channel}
+                    </p>
+                  </div>
+
+                  <span
+                    title="Compra verificada"
+                    className="inline-flex items-center gap-1 shrink-0 text-[10px] text-[#D8C7B2]/90"
+                  >
+                    <BadgeCheck className="w-3.5 h-3.5 text-[#D8C7B2]" />
+                  </span>
+                </div>
+              </article>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Bloque 2: Preguntas frecuentes */}
       <div className="space-y-3">

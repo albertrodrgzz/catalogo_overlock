@@ -39,6 +39,13 @@ export interface SizeMeasurements {
 
 export type SizeGuide = Record<SizeKey, SizeMeasurements>;
 
+export interface CustomerReview {
+  id: string;
+  text: string;
+  author: string;
+  channel: string;
+}
+
 export interface Collection {
   id: string;
   name: string;
@@ -77,6 +84,7 @@ export interface StoreConfig {
   banner_text: string;
   featured_collection_id: string | null;
   enabled_delivery_methods: DeliveryMethod[];
+  customer_reviews: CustomerReview[];
   size_guide: SizeGuide;
   updated_at: string;
 }

@@ -80,7 +80,11 @@ CREATE TABLE IF NOT EXISTS public.store_config (
       enabled_delivery_methods <@ ARRAY['Retiro en Ciudad Bolívar', 'Delivery local', 'Envío nacional']::text[]
       AND cardinality(enabled_delivery_methods) > 0
     ),
-  customer_reviews jsonb NOT NULL DEFAULT '[]'::jsonb,
+  customer_reviews jsonb NOT NULL DEFAULT '[
+    { "id": "rev-1", "text": "Hermano, te voy a ser sincero, me encantó. Se nota la calidad.", "author": "Cliente Verificado", "channel": "WhatsApp · Ciudad Bolívar" },
+    { "id": "rev-2", "text": "Mano, están súper buenas. La calidad, el cuello, todo bello.", "author": "Cliente Verificado", "channel": "WhatsApp · Ciudad Bolívar" },
+    { "id": "rev-3", "text": "Hermano, cumplieron las expectativas al 100%.", "author": "Cliente Verificado", "channel": "WhatsApp · Ciudad Bolívar" }
+  ]'::jsonb,
   size_guide jsonb NOT NULL DEFAULT '{
     "S":  { "width_cm": 48, "length_cm": 68 },
     "M":  { "width_cm": 51, "length_cm": 71 },
@@ -108,7 +112,11 @@ ALTER TABLE public.store_config
   );
 
 ALTER TABLE public.store_config
-  ADD COLUMN IF NOT EXISTS customer_reviews jsonb NOT NULL DEFAULT '[]'::jsonb;
+  ADD COLUMN IF NOT EXISTS customer_reviews jsonb NOT NULL DEFAULT '[
+    { "id": "rev-1", "text": "Hermano, te voy a ser sincero, me encantó. Se nota la calidad.", "author": "Cliente Verificado", "channel": "WhatsApp · Ciudad Bolívar" },
+    { "id": "rev-2", "text": "Mano, están súper buenas. La calidad, el cuello, todo bello.", "author": "Cliente Verificado", "channel": "WhatsApp · Ciudad Bolívar" },
+    { "id": "rev-3", "text": "Hermano, cumplieron las expectativas al 100%.", "author": "Cliente Verificado", "channel": "WhatsApp · Ciudad Bolívar" }
+  ]'::jsonb;
 
 ALTER TABLE public.analytics_events
   ADD COLUMN IF NOT EXISTS utm_source text,

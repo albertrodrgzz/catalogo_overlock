@@ -3,13 +3,17 @@ import {
   ExternalLink,
   Megaphone,
   MessageCircle,
+  MessageSquareQuote,
+  Plus,
   Ruler,
   Save,
+  Trash2,
   Truck,
 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { AnnouncementBar } from '../../components/storefront/AnnouncementBar';
 import { Toast } from '../../components/ui/Toast';
+import { MOCK_STORE_CONFIG } from '../../data/mockData';
 import {
   getAllCollections,
   getStoreConfig,
@@ -19,6 +23,7 @@ import {
   DELIVERY_METHODS,
   SIZE_KEYS,
   type Collection,
+  type CustomerReview,
   type DeliveryMethod,
   type SizeGuide,
   type SizeKey,
@@ -48,6 +53,9 @@ export function AdminConfigPage() {
     DeliveryMethod[]
   >(['Retiro en Ciudad Bolívar']);
   const [deliveryNotice, setDeliveryNotice] = useState<string | null>(null);
+  const [customerReviews, setCustomerReviews] = useState<CustomerReview[]>(
+    MOCK_STORE_CONFIG.customer_reviews
+  );
   const [sizeGuide, setSizeGuide] = useState<SizeGuide>(DEFAULT_GUIDE);
 
   useEffect(() => {
@@ -66,6 +74,11 @@ export function AdminConfigPage() {
         );
         setEnabledDeliveryMethods(
           validMethods.length > 0 ? validMethods : ['Retiro en Ciudad Bolívar']
+        );
+        setCustomerReviews(
+          Array.isArray(cfg.customer_reviews) && cfg.customer_reviews.length > 0
+            ? cfg.customer_reviews
+            : MOCK_STORE_CONFIG.customer_reviews
         );
         setSizeGuide(cfg.size_guide ?? DEFAULT_GUIDE);
       })
@@ -97,8 +110,36 @@ export function AdminConfigPage() {
     banner_text: bannerText,
     featured_collection_id: featuredCollectionId || null,
     enabled_delivery_methods: enabledDeliveryMethods,
+    customer_reviews: customerReviews,
     size_guide: sizeGuide,
     updated_at: new Date().toISOString(),
+  };
+
+  const handleAddReview = () => {
+    if (customerReviews.length >= 6) return;
+    setCustomerReviews((prev) => [
+      ...prev,
+      {
+        id: `rev-${Date.now()}`,
+        text: '',
+        author: 'Cliente Verificado',
+        channel: 'WhatsApp · Ciudad Bolívar',
+      },
+    ]);
+  };
+
+  const handleUpdateReview = (
+    id: string,
+    field: 'text' | 'author' | 'channel',
+    value: string
+  ) => {
+    setCustomerReviews((prev) =>
+      prev.map((rev) => (rev.id === id ? { ...rev, [field]: value } : rev))
+    );
+  };
+
+  const handleRemoveReview = (id: string) => {
+    setCustomerReviews((prev) => prev.filter((rev) => rev.id !== id));
   };
 
   const handleToggleDeliveryMethod = (method: DeliveryMethod) => {
@@ -137,6 +178,15 @@ export function AdminConfigPage() {
     e.preventDefault();
     setErrorMsg(null);
 
+    const sanitizedReviews = customerReviews
+      .map((rev) => ({
+        ...rev,
+        text: rev.text.trim(),
+        author: rev.author.trim() || 'Cliente Verificado',
+        channel: rev.channel.trim() || 'WhatsApp',
+      }))
+      .filter((rev) => rev.text.length > 0);
+
     setSaving(true);
     try {
       await updateStoreConfig({
@@ -146,6 +196,7 @@ export function AdminConfigPage() {
         banner_text: bannerText.trim(),
         featured_collection_id: featuredCollectionId || null,
         enabled_delivery_methods: enabledDeliveryMethods,
+        customer_reviews: sanitizedReviews,
         size_guide: sizeGuide,
       });
       setToastMsg('Configuración guardada y aplicada en tienda');
@@ -448,6 +499,81 @@ export function AdminConfigPage() {
             {deliveryNotice}
           </p>
         )}
+      </section>
+
+      {/* Tarjeta 5: Reseñas Verificadas en Tienda */}
+      <section className="rounded-2xl bg-[#141414]/92 backdrop-blur-sm border border-[#262626]/90 p-4 sm:p-6 space-y-4">
+        <div className="flex items-center justify-between gap-3 border-b border-border-subtle pb-3">
+          <div className="flex items-center gap-2">
+            <MessageSquareQuote className="w-4 h-4 text-accent-sand" />
+            <h2 className="font-display font-extrabold text-sm uppercase tracking-wider text-text-primary">
+              Reseñas Verificadas en Tienda
+            </h2>
+          </div>
+          <button
+            type="button"
+            disabled={customerReviews.length >= 6}
+            onClick={handleAddReview}
+            className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-xl bg-bg-primary border border-border-subtle text-xs font-display font-bold text-accent-sand hover:border-[#D8C7B2]/40 disabled:opacity-40 disabled:cursor-not-allowed active:scale-95 transition-transform"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Agregar reseña ({customerReviews.length}/6)</span>
+          </button>
+        </div>
+
+        <div className="space-y-3">
+          {customerReviews.map((review, idx) => (
+            <div
+              key={review.id}
+              className="p-3.5 rounded-xl bg-bg-primary border border-border-subtle space-y-2.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-display font-bold uppercase tracking-wider text-text-secondary">
+                  Reseña #{idx + 1}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleRemoveReview(review.id)}
+                  aria-label={`Eliminar reseña ${idx + 1}`}
+                  className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-text-secondary hover:text-status-agotado-text active:scale-95 transition-transform"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+
+              <textarea
+                rows={2}
+                value={review.text}
+                onChange={(e) =>
+                  handleUpdateReview(review.id, 'text', e.target.value)
+                }
+                placeholder="Mensaje real del cliente..."
+                className="w-full px-3 py-2 rounded-xl bg-bg-surface border border-border-subtle text-base sm:text-sm text-text-primary placeholder:text-text-secondary/50 focus:outline-none focus:border-accent-sand/60 resize-none"
+              />
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <input
+                  type="text"
+                  value={review.author}
+                  onChange={(e) =>
+                    handleUpdateReview(review.id, 'author', e.target.value)
+                  }
+                  placeholder="Cliente Verificado o @usuario"
+                  className="w-full min-h-[38px] px-3 py-1.5 rounded-xl bg-bg-surface border border-border-subtle text-base sm:text-sm text-text-primary placeholder:text-text-secondary/50 focus:outline-none focus:border-accent-sand/60"
+                />
+                <input
+                  type="text"
+                  value={review.channel}
+                  onChange={(e) =>
+                    handleUpdateReview(review.id, 'channel', e.target.value)
+                  }
+                  placeholder="WhatsApp · Ciudad Bolívar"
+                  className="w-full min-h-[38px] px-3 py-1.5 rounded-xl bg-bg-surface border border-border-subtle text-base sm:text-sm text-text-primary placeholder:text-text-secondary/50 focus:outline-none focus:border-accent-sand/60"
+                />
+              </div>
+            </div>
+          ))}
+        </div>
       </section>
 
       <Toast message={toastMsg} onDismiss={() => setToastMsg(null)} />

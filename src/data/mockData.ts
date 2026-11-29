@@ -99,6 +99,26 @@ export const MOCK_STORE_CONFIG: StoreConfig = {
   banner_text: 'PREVENTA F1 ABIERTA • RESERVA CON 50%',
   featured_collection_id: 'col-f1',
   enabled_delivery_methods: ['Retiro en Ciudad Bolívar'],
+  customer_reviews: [
+    {
+      id: 'rev-1',
+      text: 'Hermano, te voy a ser sincero, me encantó. Se nota la calidad.',
+      author: 'Cliente Verificado',
+      channel: 'WhatsApp · Ciudad Bolívar',
+    },
+    {
+      id: 'rev-2',
+      text: 'Mano, están súper buenas. La calidad, el cuello, todo bello.',
+      author: 'Cliente Verificado',
+      channel: 'WhatsApp · Ciudad Bolívar',
+    },
+    {
+      id: 'rev-3',
+      text: 'Hermano, cumplieron las expectativas al 100%.',
+      author: 'Cliente Verificado',
+      channel: 'WhatsApp · Ciudad Bolívar',
+    },
+  ],
   size_guide: {
     S: { width_cm: 48, length_cm: 68 },
     M: { width_cm: 51, length_cm: 71 },
