@@ -1,6 +1,7 @@
 import { MessageCircle } from 'lucide-react';
 import { useState } from 'react';
 import type { StoreConfig } from '../../types';
+import { DEFAULT_WHATSAPP_NUMBER } from '../../utils/whatsapp';
 
 function InstagramIcon({ className }: { className?: string }) {
   return (
@@ -28,13 +29,13 @@ interface FooterProps {
 export function Footer({ storeConfig }: FooterProps) {
   const [logoError, setLogoError] = useState(false);
 
-  const cleanPhone = (storeConfig?.whatsapp_number ?? '').replace(/\D/g, '');
+  const cleanPhone =
+    (storeConfig?.whatsapp_number ?? '').replace(/\D/g, '') ||
+    DEFAULT_WHATSAPP_NUMBER;
   const whatsappText = encodeURIComponent(
     'Hola OVERLOCK, tengo una consulta sobre el catálogo.'
   );
-  const whatsappUrl = cleanPhone
-    ? `https://wa.me/${cleanPhone}?text=${whatsappText}`
-    : `https://wa.me/?text=${whatsappText}`;
+  const whatsappUrl = `https://wa.me/${cleanPhone}?text=${whatsappText}`;
 
   return (
     <footer className="border-t border-border-subtle/80 bg-[#0A0A0A]/75 backdrop-blur-md py-8 px-4">

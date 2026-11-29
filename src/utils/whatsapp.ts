@@ -74,17 +74,17 @@ export function buildWhatsappMessage({
   return lines.join('\n');
 }
 
+export const DEFAULT_WHATSAPP_NUMBER = '584249399005';
+
 /**
  * Construye la URL `https://wa.me/<numero>?text=<mensaje_codificado>`.
  */
 export function buildWhatsappOrderUrl(params: WhatsappOrderParams): string {
-  const cleanPhone = params.whatsappNumber.replace(/\D/g, '');
+  const cleanPhone =
+    params.whatsappNumber.replace(/\D/g, '') || DEFAULT_WHATSAPP_NUMBER;
   const message = buildWhatsappMessage(params);
   const encoded = encodeURIComponent(message);
 
-  if (!cleanPhone) {
-    return `https://wa.me/?text=${encoded}`;
-  }
   return `https://wa.me/${cleanPhone}?text=${encoded}`;
 }
 
@@ -106,10 +106,8 @@ const WHOLESALE_PREFILL_MESSAGE =
  * Construye el enlace directo de WhatsApp para cotizaciones al mayor (12+ unidades).
  */
 export function buildWholesaleWhatsappUrl(whatsappNumber: string): string {
-  const cleanPhone = whatsappNumber.replace(/\D/g, '');
+  const cleanPhone =
+    whatsappNumber.replace(/\D/g, '') || DEFAULT_WHATSAPP_NUMBER;
   const encoded = encodeURIComponent(WHOLESALE_PREFILL_MESSAGE);
-  if (!cleanPhone) {
-    return `https://wa.me/?text=${encoded}`;
-  }
   return `https://wa.me/${cleanPhone}?text=${encoded}`;
 }

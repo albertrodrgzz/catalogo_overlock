@@ -6,24 +6,9 @@ interface TrustAndFaqSectionProps {
 }
 
 const REVIEWS = [
-  {
-    quote:
-      'El algodón peruano 20.1 se siente grueso y fresco al mismo tiempo. La tela no transparenta nada.',
-    author: 'Carlos M.',
-    detail: 'Ciudad Bolívar',
-  },
-  {
-    quote:
-      'El cuello rib reforzado mantiene la forma intacta después de varias lavadas. Corte clásico impecable.',
-    author: 'Andrés R.',
-    detail: 'Cliente verificado',
-  },
-  {
-    quote:
-      'Coordiné el retiro en Ciudad Bolívar por WhatsApp y la atención fue súper rápida y puntual.',
-    author: 'Luis G.',
-    detail: 'Entrega Inmediata',
-  },
+  'Hermano, te voy a ser sincero, me encantó. Se nota la calidad.',
+  'Mano, están súper buenas. La calidad, el cuello, todo bello.',
+  'Hermano, cumplieron las expectativas al 100%.',
 ] as const;
 
 const FAQ_ITEMS = [
@@ -67,26 +52,23 @@ export function TrustAndFaqSection({
         </h2>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          {REVIEWS.map((review) => (
+          {REVIEWS.map((quote) => (
             <article
-              key={review.author}
-              className="rounded-2xl bg-[#141414]/90 border border-[#262626] p-4 flex flex-col justify-between gap-3"
+              key={quote}
+              className="rounded-2xl bg-[#141414]/90 border border-[#262626] px-4 py-4 flex flex-col justify-between gap-2.5"
             >
               <p className="text-xs text-[#F5F5F5]/90 leading-relaxed">
                 <span className="text-[#D8C7B2] font-display font-bold mr-1">
                   “
                 </span>
-                {review.quote}
+                {quote}
                 <span className="text-[#D8C7B2] font-display font-bold ml-1">
                   ”
                 </span>
               </p>
-              <p className="text-[11px] text-[#A1A1AA]">
-                <span className="text-[#D8C7B2] font-medium">
-                  {review.author}
-                </span>{' '}
-                · {review.detail}
-              </p>
+              <span className="text-[10px] text-[#A1A1AA]/70 tracking-wide">
+                Compra verificada · WhatsApp
+              </span>
             </article>
           ))}
         </div>
