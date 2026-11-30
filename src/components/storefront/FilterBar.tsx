@@ -1,5 +1,5 @@
 import { AnimatePresence, m } from 'framer-motion';
-import { Search, X } from 'lucide-react';
+import { ChevronDown, Search, X } from 'lucide-react';
 import { useState } from 'react';
 import type { CatalogSortBy, Collection, SizeKey } from '../../types';
 import { IOS_EASE } from '../../utils/motion';
@@ -89,34 +89,48 @@ export function FilterBar({
       {/* Fila 2: Barra utilitaria única (Talla + Ordenar + Limpiar + Buscar) */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <select
-            value={selectedSize}
-            onChange={(e) => onSelectSize(e.target.value as SizeKey | 'all')}
-            aria-label="Filtrar por talla"
-            className={`appearance-none min-h-[36px] px-3 rounded-xl bg-[#141414] border text-xs focus:border-[#D8C7B2]/60 focus:outline-none truncate ${
-              selectedSize !== 'all'
-                ? 'border-[#D8C7B2]/60 text-[#D8C7B2] font-medium'
-                : 'border-[#262626] text-[#A1A1AA]'
-            }`}
-          >
-            <option value="all">Talla: Todas</option>
-            {availableSizes.map((size) => (
-              <option key={size} value={size}>
-                Talla: {size}
-              </option>
-            ))}
-          </select>
+          <div className="relative flex items-center">
+            <select
+              value={selectedSize}
+              onChange={(e) => onSelectSize(e.target.value as SizeKey | 'all')}
+              aria-label="Filtrar por talla"
+              className={`appearance-none min-h-[36px] pl-3 pr-7 rounded-xl bg-[#141414] border text-xs focus:border-[#D8C7B2]/60 focus:outline-none truncate ${
+                selectedSize !== 'all'
+                  ? 'border-[#D8C7B2]/60 text-[#D8C7B2] font-medium'
+                  : 'border-[#262626] text-[#A1A1AA]'
+              }`}
+            >
+              <option value="all">Talla: Todas</option>
+              {availableSizes.map((size) => (
+                <option key={size} value={size}>
+                  Talla: {size}
+                </option>
+              ))}
+            </select>
+            <ChevronDown
+              aria-hidden="true"
+              className={`w-3.5 h-3.5 pointer-events-none absolute right-2.5 ${
+                selectedSize !== 'all' ? 'text-[#D8C7B2]' : 'text-[#A1A1AA]'
+              }`}
+            />
+          </div>
 
-          <select
-            value={sortBy}
-            onChange={(e) => onSortChange(e.target.value as CatalogSortBy)}
-            aria-label="Ordenar catálogo"
-            className="appearance-none min-h-[36px] px-3 rounded-xl bg-[#141414] border border-[#262626] text-xs text-[#A1A1AA] hover:border-[#D8C7B2]/40 focus:border-[#D8C7B2]/60 focus:outline-none truncate"
-          >
-            <option value="newest">Más nuevos</option>
-            <option value="price_asc">Menor precio</option>
-            <option value="price_desc">Mayor precio</option>
-          </select>
+          <div className="relative flex items-center">
+            <select
+              value={sortBy}
+              onChange={(e) => onSortChange(e.target.value as CatalogSortBy)}
+              aria-label="Ordenar catálogo"
+              className="appearance-none min-h-[36px] pl-3 pr-7 rounded-xl bg-[#141414] border border-[#262626] text-xs text-[#A1A1AA] hover:border-[#D8C7B2]/40 focus:border-[#D8C7B2]/60 focus:outline-none truncate"
+            >
+              <option value="newest">Más nuevos</option>
+              <option value="price_asc">Menor precio</option>
+              <option value="price_desc">Mayor precio</option>
+            </select>
+            <ChevronDown
+              aria-hidden="true"
+              className="w-3.5 h-3.5 text-[#A1A1AA] pointer-events-none absolute right-2.5"
+            />
+          </div>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
