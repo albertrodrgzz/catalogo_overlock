@@ -325,7 +325,7 @@ export function StorefrontPage() {
 
       {/* Encabezado editorial superior sólido semitransparente */}
       <section className="border-b border-border-subtle/70 bg-[#0A0A0A]/85">
-        <div className="max-w-6xl mx-auto px-3.5 sm:px-6 py-4 sm:py-5 space-y-3.5">
+        <div className="max-w-6xl mx-auto px-3.5 sm:px-6 py-3 sm:py-4 space-y-3">
           <div className="flex items-baseline justify-between gap-2">
             <div>
               <h1 className="font-display font-extrabold text-lg sm:text-xl uppercase tracking-tight text-text-primary">
@@ -368,7 +368,7 @@ export function StorefrontPage() {
         </div>
       </section>
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-3.5 sm:px-6 py-5 sm:py-7 space-y-8">
+      <main className="flex-1 max-w-6xl w-full mx-auto px-3.5 sm:px-6 py-4 sm:py-6 space-y-8">
         {loadError && products.length === 0 && !loading ? (
           <div className="rounded-2xl bg-[#141414]/90 border border-[#262626] p-8 text-center space-y-4 max-w-md mx-auto">
             <WifiOff className="w-9 h-9 text-accent-sand mx-auto" />

@@ -42,101 +42,87 @@ export function FilterBar({
 
   return (
     <div className="w-full space-y-2.5">
-      {/* Fila 1: Píldoras horizontales de colecciones con scroll táctil fluido */}
-      <div
-        role="group"
-        aria-label="Filtrar por colección"
-        className="flex items-center gap-2 overflow-x-auto no-scrollbar snap-x snap-mandatory py-0.5"
-      >
-        <button
-          type="button"
-          onClick={() => onSelectCollection('all')}
-          className={`snap-start shrink-0 min-h-[34px] px-3.5 py-1.5 rounded-full text-xs tracking-wide transition-transform duration-150 active:scale-95 ${
-            selectedCollectionId === 'all'
-              ? 'bg-accent-sand text-accent-ink font-display font-bold'
-              : 'bg-[#141414]/95 border border-[#262626] text-text-secondary hover:text-text-primary hover:border-[#D8C7B2]/40 font-medium'
-          }`}
+      {/* Fila 1: Píldoras horizontales de colecciones con indicador visual de scroll */}
+      <div className="relative">
+        <div
+          role="group"
+          aria-label="Filtrar por colección"
+          className="flex items-center gap-2 overflow-x-auto no-scrollbar snap-x snap-mandatory py-0.5 pr-8"
         >
-          Todas
-        </button>
+          <button
+            type="button"
+            onClick={() => onSelectCollection('all')}
+            className={`snap-start shrink-0 min-h-[34px] px-3.5 py-1.5 rounded-full text-xs tracking-wide transition-transform duration-150 active:scale-95 ${
+              selectedCollectionId === 'all'
+                ? 'bg-accent-sand text-accent-ink font-display font-bold'
+                : 'bg-[#141414]/95 border border-[#262626] text-text-secondary hover:text-text-primary hover:border-[#D8C7B2]/40 font-medium'
+            }`}
+          >
+            Todas
+          </button>
 
-        {collections.map((collection) => {
-          const isActive = selectedCollectionId === collection.id;
-          return (
-            <button
-              key={collection.id}
-              type="button"
-              onClick={() => onSelectCollection(collection.id)}
-              className={`snap-start shrink-0 min-h-[34px] px-3.5 py-1.5 rounded-full text-xs tracking-wide transition-transform duration-150 active:scale-95 whitespace-nowrap ${
-                isActive
-                  ? 'bg-accent-sand text-accent-ink font-display font-bold'
-                  : 'bg-[#141414]/95 border border-[#262626] text-text-secondary hover:text-text-primary hover:border-[#D8C7B2]/40 font-medium'
-              }`}
-            >
-              {collection.name}
-            </button>
-          );
-        })}
+          {collections.map((collection) => {
+            const isActive = selectedCollectionId === collection.id;
+            return (
+              <button
+                key={collection.id}
+                type="button"
+                onClick={() => onSelectCollection(collection.id)}
+                className={`snap-start shrink-0 min-h-[34px] px-3.5 py-1.5 rounded-full text-xs tracking-wide transition-transform duration-150 active:scale-95 whitespace-nowrap ${
+                  isActive
+                    ? 'bg-accent-sand text-accent-ink font-display font-bold'
+                    : 'bg-[#141414]/95 border border-[#262626] text-text-secondary hover:text-text-primary hover:border-[#D8C7B2]/40 font-medium'
+                }`}
+              >
+                {collection.name}
+              </button>
+            );
+          })}
+        </div>
+
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-[#0A0A0A] to-transparent"
+        />
       </div>
 
-      {/* Fila 2: Tallas en su propia fila con scroll horizontal limpio */}
-      <div
-        role="group"
-        aria-label="Filtrar por talla"
-        className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5"
-      >
-        <span className="text-[11px] uppercase tracking-wider text-text-secondary font-medium mr-0.5 shrink-0">
-          Talla:
-        </span>
-
-        <button
-          type="button"
-          onClick={() => onSelectSize('all')}
-          className={`shrink-0 min-h-[32px] px-3 py-1 rounded-xl text-xs transition-transform duration-150 active:scale-95 ${
-            selectedSize === 'all'
-              ? 'bg-accent-sand text-accent-ink font-display font-bold'
-              : 'bg-[#141414]/95 border border-[#262626] text-text-secondary hover:text-text-primary hover:border-[#D8C7B2]/40 font-medium'
-          }`}
-        >
-          Todas
-        </button>
-
-        {availableSizes.map((size) => {
-          const isActive = selectedSize === size;
-          return (
-            <button
-              key={size}
-              type="button"
-              onClick={() => onSelectSize(size)}
-              className={`shrink-0 min-h-[32px] min-w-[36px] px-2.5 py-1 rounded-xl text-xs tabular-nums-data transition-transform duration-150 active:scale-95 ${
-                isActive
-                  ? 'bg-accent-sand text-accent-ink font-display font-bold'
-                  : 'bg-[#141414]/95 border border-[#262626] text-text-secondary hover:text-text-primary hover:border-[#D8C7B2]/40 font-medium'
-              }`}
-            >
-              {size}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Fila 3: Acciones de catálogo (Ordenamiento + Limpiar + Buscar) */}
+      {/* Fila 2: Barra utilitaria única (Talla + Ordenar + Limpiar + Buscar) */}
       <div className="flex items-center justify-between gap-2">
-        <select
-          value={sortBy}
-          onChange={(e) => onSortChange(e.target.value as CatalogSortBy)}
-          aria-label="Ordenar catálogo"
-          className="appearance-none bg-[#141414] border border-[#262626] text-xs text-text-secondary rounded-xl px-3 min-h-[34px] hover:border-[#D8C7B2]/40 focus:outline-none focus:border-accent-sand/60"
-        >
-          <option value="newest">Más nuevos</option>
-          <option value="price_asc">Menor precio</option>
-          <option value="price_desc">Mayor precio</option>
-        </select>
+        <div className="flex items-center gap-2 min-w-0">
+          <select
+            value={selectedSize}
+            onChange={(e) => onSelectSize(e.target.value as SizeKey | 'all')}
+            aria-label="Filtrar por talla"
+            className={`appearance-none min-h-[36px] px-3 rounded-xl bg-[#141414] border text-xs focus:border-[#D8C7B2]/60 focus:outline-none truncate ${
+              selectedSize !== 'all'
+                ? 'border-[#D8C7B2]/60 text-[#D8C7B2] font-medium'
+                : 'border-[#262626] text-[#A1A1AA]'
+            }`}
+          >
+            <option value="all">Talla: Todas</option>
+            {availableSizes.map((size) => (
+              <option key={size} value={size}>
+                Talla: {size}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={sortBy}
+            onChange={(e) => onSortChange(e.target.value as CatalogSortBy)}
+            aria-label="Ordenar catálogo"
+            className="appearance-none min-h-[36px] px-3 rounded-xl bg-[#141414] border border-[#262626] text-xs text-[#A1A1AA] hover:border-[#D8C7B2]/40 focus:border-[#D8C7B2]/60 focus:outline-none truncate"
+          >
+            <option value="newest">Más nuevos</option>
+            <option value="price_asc">Menor precio</option>
+            <option value="price_desc">Mayor precio</option>
+          </select>
+        </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
           {(selectedCollectionId !== 'all' ||
             selectedSize !== 'all' ||
-            searchQuery.trim().length > 0) && (
+            searchQuery.trim() !== '') && (
             <button
               type="button"
               onClick={() => {
@@ -145,7 +131,7 @@ export function FilterBar({
                 onSearchChange('');
                 setSearchOpen(false);
               }}
-              className="shrink-0 min-h-[34px] px-3 py-1 rounded-xl bg-[#141414] border border-[#262626] text-xs font-medium text-accent-sand hover:border-[#D8C7B2]/40 active:scale-95 transition-transform duration-150"
+              className="text-[11px] font-medium text-[#D8C7B2] hover:underline px-1.5 min-h-[36px] shrink-0 active:scale-95 transition-transform duration-150"
             >
               Limpiar
             </button>
@@ -156,18 +142,17 @@ export function FilterBar({
             onClick={handleToggleSearch}
             aria-label={searchOpen ? 'Cerrar buscador' : 'Buscar por nombre o SKU'}
             aria-expanded={searchOpen}
-            className={`shrink-0 inline-flex items-center gap-1.5 min-h-[34px] px-3 py-1 rounded-xl border text-xs active:scale-95 transition-transform duration-150 ${
+            className={`min-w-[36px] min-h-[36px] rounded-xl border flex items-center justify-center active:scale-95 transition-transform duration-150 ${
               searchOpen || searchQuery.trim().length > 0
                 ? 'bg-accent-sand/15 border-accent-sand/40 text-accent-sand'
-                : 'bg-[#141414]/95 border-[#262626] text-text-secondary hover:text-text-primary hover:border-[#D8C7B2]/40'
+                : 'bg-[#141414] border-[#262626] text-[#A1A1AA] hover:text-[#F5F5F5] hover:border-[#D8C7B2]/40'
             }`}
           >
             {searchOpen ? (
-              <X className="w-3.5 h-3.5" />
+              <X className="w-4 h-4" />
             ) : (
-              <Search className="w-3.5 h-3.5" />
+              <Search className="w-4 h-4" />
             )}
-            <span>Buscar</span>
           </button>
         </div>
       </div>

@@ -91,18 +91,16 @@ export function ModalityTabs({
 
       <AnimatePresence initial={false}>
         {!isInmediata && (
-          <m.div
+          <m.p
             key="preorder-note"
             initial={{ opacity: 0, y: -4 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.18, ease: IOS_EASE }}
-            className="px-3 py-1.5 rounded-xl bg-status-pedido-bg border border-accent-sand/25 text-center"
+            className="text-[11px] text-[#A1A1AA] text-center tracking-wide pt-1.5"
           >
-            <p className="text-[11px] sm:text-xs font-medium text-accent-sand">
-              Modalidad por encargo • Se aparta con el 50% de abono
-            </p>
-          </m.div>
+            Modalidad por encargo • Se aparta con el 50% de abono
+          </m.p>
         )}
       </AnimatePresence>
     </div>
