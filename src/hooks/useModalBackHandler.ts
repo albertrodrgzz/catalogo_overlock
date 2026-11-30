@@ -20,11 +20,29 @@ function handleGlobalPopstate(): void {
     return;
   }
 
+  const currentModalId =
+    window.history.state && typeof window.history.state === 'object'
+      ? (window.history.state as { __overlockModalId?: string }).__overlockModalId
+      : undefined;
+
+  // Si la navegación fue más atrás de los modales o se desincronizó
   const topModal = modalStack.pop();
   if (!topModal) return;
 
   closedByPopstate.add(topModal.id);
   topModal.onClose();
+
+  // Si aún hay modales en la pila pero el estado actual ya no tiene modalId,
+  // significa que un gesto profundo de atrás cerró múltiples niveles.
+  if (!currentModalId && modalStack.length > 0) {
+    while (modalStack.length > 0) {
+      const remaining = modalStack.pop();
+      if (remaining) {
+        closedByPopstate.add(remaining.id);
+        remaining.onClose();
+      }
+    }
+  }
 }
 
 function ensurePopstateListener(): void {
@@ -39,8 +57,19 @@ function flushDeferredBacks(): void {
 
   const steps = deferredBackCount;
   deferredBackCount = 0;
-  pendingProgrammaticBacks += steps;
-  window.history.go(-steps);
+
+  // Solo hacemos history.go(-steps) si el estado actual corresponde a un modal
+  const hasModalInState = Boolean(
+    window.history.state &&
+      typeof window.history.state === 'object' &&
+      (window.history.state as { __overlockModalId?: string }).__overlockModalId
+  );
+
+  if (hasModalInState) {
+    // window.history.go(-steps) solo dispara UN único evento popstate
+    pendingProgrammaticBacks += 1;
+    window.history.go(-steps);
+  }
 }
 
 function scheduleDeferredBack(): void {
@@ -69,6 +98,7 @@ export function useModalBackHandler(
 
     nextModalSeq += 1;
     const modalId = `overlock-modal-${nextModalSeq}`;
+    const modalUrl = `${window.location.pathname}${window.location.search}#modal-${nextModalSeq}`;
 
     modalStack.push({
       id: modalId,
@@ -86,9 +116,9 @@ export function useModalBackHandler(
     // reutiliza su entrada de historial en lugar de hacer back() + pushState().
     if (deferredBackCount > 0) {
       deferredBackCount -= 1;
-      window.history.replaceState(nextState, '');
+      window.history.replaceState(nextState, '', modalUrl);
     } else {
-      window.history.pushState(nextState, '');
+      window.history.pushState(nextState, '', modalUrl);
     }
 
     return () => {
