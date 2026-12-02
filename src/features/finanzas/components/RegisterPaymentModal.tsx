@@ -2,7 +2,7 @@ import { ArrowLeftRight, CheckCircle2, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useBodyScrollLock } from '../../../hooks/useBodyScrollLock';
 import { useModalBackHandler } from '../../../hooks/useModalBackHandler';
-import { formatBs, formatUsd } from '../domain/calculations';
+import { formatBs, formatUsd, getLocalTodayIso } from '../domain/calculations';
 import type {
   PaymentMethod,
   RegisterPaymentInput,
@@ -39,9 +39,7 @@ export function RegisterPaymentModal({
   const [amountInput, setAmountInput] = useState(() => defaultBcv.toFixed(2));
   const [rateInput, setRateInput] = useState(() => safeRate.toFixed(2));
   const [method, setMethod] = useState<PaymentMethod>('pago_movil');
-  const [paymentDate, setPaymentDate] = useState(() =>
-    new Date().toISOString().slice(0, 10)
-  );
+  const [paymentDate, setPaymentDate] = useState(() => getLocalTodayIso());
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);

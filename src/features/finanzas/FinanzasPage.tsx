@@ -413,7 +413,7 @@ export function FinanzasPage() {
       {toastMsg && (
         <div
           role="status"
-          className="p-3.5 rounded-2xl bg-status-inmediata-bg border border-status-inmediata/35 text-xs font-medium text-status-inmediata-text"
+          className="fixed top-4 inset-x-4 sm:left-auto sm:right-6 sm:max-w-md z-[70] p-3.5 rounded-2xl bg-bg-surface border border-status-inmediata/50 shadow-2xl text-xs font-medium text-status-inmediata-text"
         >
           {toastMsg}
         </div>

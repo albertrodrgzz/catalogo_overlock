@@ -1,6 +1,6 @@
 import { isMockMode, mockStorage, supabase } from '../../../lib/supabase';
 import type { SizeKey } from '../../../types';
-import { calculateBatchCost } from '../domain/calculations';
+import { calculateBatchCost, getLocalTodayIso } from '../domain/calculations';
 import type {
   Batch,
   CatalogProductSummary,
@@ -545,7 +545,7 @@ export const finanzasRepository = {
 
     const effectiveProductId = linkedProductId ?? unit.product_id;
     const now = new Date().toISOString();
-    const today = now.slice(0, 10);
+    const today = getLocalTodayIso();
 
     const saleRecord: LocalSaleRecord = {
       id: crypto.randomUUID(),

@@ -6,6 +6,7 @@ import {
   calculateBatchCost,
   formatBs,
   formatUsd,
+  getLocalTodayIso,
 } from '../domain/calculations';
 import type { CreateBatchInput } from '../domain/types';
 
@@ -24,9 +25,7 @@ export function NewBatchModal({
 }: NewBatchModalProps) {
   const [batchNumber, setBatchNumber] = useState(String(suggestedBatchNumber));
   const [supplierName, setSupplierName] = useState('');
-  const [purchaseDate, setPurchaseDate] = useState(() =>
-    new Date().toISOString().slice(0, 10)
-  );
+  const [purchaseDate, setPurchaseDate] = useState(() => getLocalTodayIso());
   const [totalUsdt, setTotalUsdt] = useState('');
   const [binanceRate, setBinanceRate] = useState('');
   const [bcvRate, setBcvRate] = useState('');

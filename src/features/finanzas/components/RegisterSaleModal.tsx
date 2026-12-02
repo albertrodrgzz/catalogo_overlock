@@ -3,7 +3,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { useBodyScrollLock } from '../../../hooks/useBodyScrollLock';
 import { useModalBackHandler } from '../../../hooks/useModalBackHandler';
 import type { SizeKey } from '../../../types';
-import { formatBs, formatUsd } from '../domain/calculations';
+import { formatBs, formatUsd, getLocalTodayIso } from '../domain/calculations';
 import type {
   CatalogProductSummary,
   CreateCustomerInput,
@@ -76,7 +76,7 @@ export function RegisterSaleModal({
   const [nextDueDate, setNextDueDate] = useState(() => {
     const defaultDue = new Date();
     defaultDue.setDate(defaultDue.getDate() + 15);
-    return defaultDue.toISOString().slice(0, 10);
+    return getLocalTodayIso(defaultDue);
   });
   const [paymentMethod, setPaymentMethod] =
     useState<PaymentMethod>('pago_movil');

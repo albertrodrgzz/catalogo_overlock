@@ -92,11 +92,15 @@ export function formatShortDate(isoDate: string | null): string {
   return `${parts[2]}/${parts[1]}/${parts[0]}`;
 }
 
-function toIsoDateOnly(d: Date): string {
+export function getLocalTodayIso(d: Date = new Date()): string {
   const year = d.getFullYear();
   const month = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
+}
+
+function toIsoDateOnly(d: Date): string {
+  return getLocalTodayIso(d);
 }
 
 /**
