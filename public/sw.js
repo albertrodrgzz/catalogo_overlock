@@ -52,16 +52,28 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+async function stripRedirect(response) {
+  if (!response || !response.redirected) return response;
+  const body = await response.arrayBuffer();
+  return new Response(body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: new Headers(response.headers),
+  });
+}
+
 async function cacheFirst(request, cacheName) {
   const cache = await caches.open(cacheName);
   const cached = await cache.match(request);
-  if (cached) return cached;
+  if (cached) return stripRedirect(cached);
 
   const response = await fetch(request);
   if (response && response.ok) {
-    cache.put(request, response.clone()).catch(() => undefined);
+    const clean = await stripRedirect(response);
+    cache.put(request, clean.clone()).catch(() => undefined);
+    return clean;
   }
-  return response;
+  return stripRedirect(response);
 }
 
 async function staleWhileRevalidate(request, cacheName) {
@@ -69,15 +81,21 @@ async function staleWhileRevalidate(request, cacheName) {
   const cached = await cache.match(request);
 
   const networkPromise = fetch(request)
-    .then((response) => {
+    .then(async (response) => {
       if (response && response.ok) {
-        cache.put(request, response.clone()).catch(() => undefined);
+        const clean = await stripRedirect(response);
+        cache.put(request, clean.clone()).catch(() => undefined);
+        return clean;
       }
-      return response;
+      return stripRedirect(response);
     })
     .catch(() => undefined);
 
-  return cached || (await networkPromise) || Response.error();
+  if (cached) {
+    return stripRedirect(cached);
+  }
+  const networkResponse = await networkPromise;
+  return networkResponse || Response.error();
 }
 
 async function networkFirst(request, cacheName, fallbackUrl) {
@@ -85,16 +103,18 @@ async function networkFirst(request, cacheName, fallbackUrl) {
   try {
     const response = await fetch(request);
     if (response && response.ok) {
-      cache.put(request, response.clone()).catch(() => undefined);
+      const clean = await stripRedirect(response);
+      cache.put(request, clean.clone()).catch(() => undefined);
+      return clean;
     }
-    return response;
+    return stripRedirect(response);
   } catch {
     const cached = await cache.match(request);
-    if (cached) return cached;
+    if (cached) return stripRedirect(cached);
     if (fallbackUrl) {
       const staticCache = await caches.open(STATIC_CACHE);
       const shell = await staticCache.match(fallbackUrl);
-      if (shell) return shell;
+      if (shell) return stripRedirect(shell);
     }
     throw new Error('Offline and no cached fallback available');
   }
@@ -123,15 +143,15 @@ self.addEventListener('fetch', (event) => {
   // Navegación SPA
   if (request.mode === 'navigate') {
     if (url.pathname.startsWith('/admin')) {
-      // Shell de /admin: StaleWhileRevalidate sobre /index.html para abrir al instante en modo avión
+      // Shell de /admin: StaleWhileRevalidate sobre / para abrir al instante en modo avión sin redirección 308
       event.respondWith(
-        staleWhileRevalidate(new Request('/index.html'), STATIC_CACHE)
+        staleWhileRevalidate(new Request('/'), STATIC_CACHE)
       );
       return;
     }
 
     // Storefront público: NetworkFirst con fallback a app shell cacheado
-    event.respondWith(networkFirst(request, STATIC_CACHE, '/index.html'));
+    event.respondWith(networkFirst(request, STATIC_CACHE, '/'));
     return;
   }
 

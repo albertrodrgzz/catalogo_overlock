@@ -22,7 +22,7 @@ function overlockServiceWorkerPlugin(): Plugin {
         .map((file) => `/${file.replace(/^\/+/, '')}`);
 
       const staticPublicAssets = [
-        '/index.html',
+        '/',
         '/manifest.json',
         '/assets/emblema-192.png',
         '/assets/emblema-circular.png',
