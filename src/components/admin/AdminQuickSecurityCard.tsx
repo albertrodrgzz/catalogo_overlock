@@ -122,7 +122,7 @@ export function AdminQuickSecurityCard() {
   return (
     <section
       id="seguridad"
-      className="rounded-2xl bg-[#141414]/92 backdrop-blur-sm border border-[#262626]/90 p-4 sm:p-6 space-y-4"
+      className="rounded-2xl bg-[#141414] border border-[#262626] p-4 sm:p-6 space-y-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle pb-3">
         <div className="flex items-center gap-2">

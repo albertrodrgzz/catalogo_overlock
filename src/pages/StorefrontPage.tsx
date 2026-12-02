@@ -224,6 +224,10 @@ export function StorefrontPage() {
     });
 
     return [...filtered].sort((a, b) => {
+      const aSold = isProductSoldOut(a) ? 1 : 0;
+      const bSold = isProductSoldOut(b) ? 1 : 0;
+      if (aSold !== bSold) return aSold - bSold;
+
       if (sortBy === 'price_asc') {
         const diff = a.price_bcv - b.price_bcv;
         if (diff !== 0) return diff;
@@ -426,6 +430,7 @@ export function StorefrontPage() {
       <ProductDetailModal
         product={selectedProduct?.product ?? null}
         forcePreorder={selectedProduct?.forcePreorder ?? false}
+        whatsappNumber={storeConfig?.whatsapp_number ?? ''}
         collections={collections}
         onClose={handleCloseProductDetail}
         onOpenSizeGuide={handleOpenQualityModal}

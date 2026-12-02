@@ -4,6 +4,7 @@ import {
   Check,
   Info,
   Maximize2,
+  MessageCircle,
   Minus,
   Plus,
   Ruler,
@@ -26,12 +27,14 @@ import {
 import { formatPriceBcv } from '../../utils/formatters';
 import { IOS_EASE } from '../../utils/motion';
 import { getScarcityLabel } from '../../utils/stock';
+import { buildRestockWhatsappUrl } from '../../utils/whatsapp';
 import { ImageZoomLightbox } from './ImageZoomLightbox';
 import { QualityEducationRow } from './QualityEducationRow';
 
 interface ProductDetailModalProps {
   product: Product | null;
   forcePreorder?: boolean;
+  whatsappNumber?: string;
   collections: Collection[];
   onClose: () => void;
   onOpenSizeGuide: () => void;
@@ -43,6 +46,7 @@ interface ProductDetailModalProps {
 export function ProductDetailModal({
   product,
   forcePreorder = false,
+  whatsappNumber = '',
   collections,
   onClose,
   onOpenSizeGuide,
@@ -100,7 +104,7 @@ export function ProductDetailModal({
   };
 
   const isSizeEnabled = (size: SizeKey): boolean => {
-    if (!product) return false;
+    if (!product || soldOut) return false;
     if (isBasePreorder) {
       return isSizePreorderAllowed(size);
     }
@@ -284,10 +288,10 @@ export function ProductDetailModal({
     : [];
 
   const totalDraftQty = draftEntries.reduce((sum, e) => sum + e.qty, 0);
-  const canAdd = Boolean(product) && totalDraftQty > 0;
+  const canAdd = Boolean(product) && !soldOut && totalDraftQty > 0;
 
   const handleSelectSize = (size: SizeKey) => {
-    if (!isSizeEnabled(size)) return;
+    if (soldOut || !isSizeEnabled(size)) return;
     setSelectedSize(size);
     setJustAddedBanner(false);
     if (addedTimerRef.current !== null) {
@@ -565,7 +569,7 @@ export function ProductDetailModal({
                 <div className="flex flex-wrap items-center gap-2">
                   {soldOut ? (
                     <span className="px-2 py-0.5 rounded-md bg-status-agotado-bg border border-status-agotado/50 text-status-agotado-text font-display font-bold uppercase tracking-wider text-[10px]">
-                      Agotado — Disponible por encargo
+                      AGOTADO
                     </span>
                   ) : effectiveModality === 'inmediata' ? (
                     <span className="px-2 py-0.5 rounded-md bg-status-inmediata-bg border border-status-inmediata/40 text-status-inmediata-text font-display font-bold uppercase tracking-wider text-[10px]">
@@ -770,7 +774,7 @@ export function ProductDetailModal({
                     </div>
                   )}
 
-                {effectiveModality === 'bajo_pedido' && (
+                {!soldOut && effectiveModality === 'bajo_pedido' && (
                   <div className="space-y-1.5">
                     <div className="rounded-xl bg-[#141414]/90 border border-accent-sand/25 px-3 py-2.5 flex items-start gap-2">
                       <Info className="w-3.5 h-3.5 text-accent-sand shrink-0 mt-0.5" />
@@ -837,88 +841,122 @@ export function ProductDetailModal({
           </div>
         </div>
 
-        {/* Sticky Bottom Bar: selector de cantidad + CTA */}
-        <div className="shrink-0 border-t border-border-subtle bg-bg-primary/85 backdrop-blur-md px-3.5 sm:px-6 py-3 flex items-center gap-3">
-          <div
-            className="inline-flex items-center rounded-xl bg-bg-surface border border-border-subtle h-11 min-h-[44px] shrink-0 overflow-hidden"
-            aria-label="Cantidad"
-          >
-            <button
-              type="button"
-              disabled={!selectedSize || activeDraftQty <= 0}
-              onClick={() => {
-                if (!selectedSize) return;
-                setDraftQuantities((prev) => ({
-                  ...prev,
-                  [selectedSize]: Math.max(0, (prev[selectedSize] ?? 0) - 1),
-                }));
-              }}
-              aria-label="Disminuir cantidad"
-              className="w-11 min-w-[44px] h-full flex items-center justify-center text-text-primary disabled:text-text-secondary/35 hover:bg-bg-elevated active:scale-95 transition-transform duration-150"
-            >
-              <Minus className="w-4 h-4" />
-            </button>
-            <span className="w-8 text-center font-display font-bold text-sm tabular-nums-data text-text-primary">
-              {activeDraftQty}
-            </span>
-            <button
-              type="button"
-              disabled={
-                !selectedSize ||
-                !isSizeEnabled(selectedSize) ||
-                activeDraftQty >= maxForSelected
-              }
-              onClick={() => {
-                if (!selectedSize) return;
-                setDraftQuantities((prev) => ({
-                  ...prev,
-                  [selectedSize]: Math.min(
-                    maxForSelected,
-                    (prev[selectedSize] ?? 0) + 1
-                  ),
-                }));
-              }}
-              aria-label="Aumentar cantidad"
-              className="w-11 min-w-[44px] h-full flex items-center justify-center text-text-primary disabled:text-text-secondary/35 hover:bg-bg-elevated active:scale-95 transition-transform duration-150"
-            >
-              <Plus className="w-4 h-4" />
-            </button>
-          </div>
-
-          <button
-            type="button"
-            disabled={!canAdd && !justAddedBanner}
-            onClick={handleAddToCart}
-            className="flex-1 min-h-[44px] h-11 px-3.5 sm:px-5 rounded-full bg-accent-sand text-accent-ink font-display font-extrabold uppercase tracking-wider text-[11px] sm:text-sm inline-flex items-center justify-center gap-1.5 sm:gap-2 hover:opacity-95 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed transition-transform duration-150"
-          >
-            {justAddedBanner ? (
-              <>
-                <Check className="w-4 h-4 shrink-0" />
-                <span className="whitespace-nowrap">Agregado a tu bolsa</span>
-              </>
-            ) : (
-              <>
-                <ShoppingBag className="w-4 h-4 shrink-0" />
-                <span className="whitespace-nowrap">
-                  {totalDraftQty === 0
-                    ? !selectedSize
-                      ? 'Selecciona una talla'
-                      : isInmediataAtMax
-                        ? 'Ya tienes el stock máximo en tu carrito'
-                        : isPreorderAtMax
-                          ? `Tope detal alcanzado (máx. ${MAX_RETAIL_ON_DEMAND})`
-                          : 'Selecciona cantidad'
-                    : draftEntries.length === 1
-                      ? draftEntries[0].modality === 'bajo_pedido'
-                        ? `APARTAR ${draftEntries[0].qty}× TALLA ${draftEntries[0].size} (50%)`
-                        : `AGREGAR ${draftEntries[0].qty}× TALLA ${draftEntries[0].size}`
-                      : draftEntries.every((e) => e.modality === 'bajo_pedido')
-                        ? `APARTAR ${totalDraftQty} PRENDAS (50%)`
-                        : `AGREGAR ${totalDraftQty} PRENDAS`}
+        {/* Sticky Bottom Bar: selector de cantidad + CTA (o estado Agotado + WhatsApp reposición) */}
+        <div className="shrink-0 border-t border-border-subtle bg-bg-primary/85 backdrop-blur-md px-3.5 sm:px-6 py-3">
+          {soldOut && product ? (
+            <div className="space-y-2">
+              <button
+                type="button"
+                disabled
+                className="w-full min-h-[44px] h-11 px-4 rounded-full bg-bg-surface border border-status-agotado/45 text-status-agotado-text font-display font-extrabold uppercase tracking-wider text-xs cursor-not-allowed opacity-85"
+              >
+                PRENDA AGOTADA
+              </button>
+              <a
+                href={buildRestockWhatsappUrl(
+                  whatsappNumber,
+                  product.sku,
+                  product.name
+                )}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full min-h-[40px] px-4 py-2 rounded-full border border-border-subtle text-text-secondary hover:text-accent-sand hover:border-accent-sand/40 font-display font-bold text-xs inline-flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                <span>Consultar reposición por WhatsApp</span>
+              </a>
+            </div>
+          ) : (
+            <div className="flex items-center gap-3">
+              <div
+                className="inline-flex items-center rounded-xl bg-bg-surface border border-border-subtle h-11 min-h-[44px] shrink-0 overflow-hidden"
+                aria-label="Cantidad"
+              >
+                <button
+                  type="button"
+                  disabled={!selectedSize || activeDraftQty <= 0}
+                  onClick={() => {
+                    if (!selectedSize) return;
+                    setDraftQuantities((prev) => ({
+                      ...prev,
+                      [selectedSize]: Math.max(
+                        0,
+                        (prev[selectedSize] ?? 0) - 1
+                      ),
+                    }));
+                  }}
+                  aria-label="Disminuir cantidad"
+                  className="w-11 min-w-[44px] h-full flex items-center justify-center text-text-primary disabled:text-text-secondary/35 hover:bg-bg-elevated active:scale-95 transition-transform duration-150"
+                >
+                  <Minus className="w-4 h-4" />
+                </button>
+                <span className="w-8 text-center font-display font-bold text-sm tabular-nums-data text-text-primary">
+                  {activeDraftQty}
                 </span>
-              </>
-            )}
-          </button>
+                <button
+                  type="button"
+                  disabled={
+                    !selectedSize ||
+                    !isSizeEnabled(selectedSize) ||
+                    activeDraftQty >= maxForSelected
+                  }
+                  onClick={() => {
+                    if (!selectedSize) return;
+                    setDraftQuantities((prev) => ({
+                      ...prev,
+                      [selectedSize]: Math.min(
+                        maxForSelected,
+                        (prev[selectedSize] ?? 0) + 1
+                      ),
+                    }));
+                  }}
+                  aria-label="Aumentar cantidad"
+                  className="w-11 min-w-[44px] h-full flex items-center justify-center text-text-primary disabled:text-text-secondary/35 hover:bg-bg-elevated active:scale-95 transition-transform duration-150"
+                >
+                  <Plus className="w-4 h-4" />
+                </button>
+              </div>
+
+              <button
+                type="button"
+                disabled={!canAdd && !justAddedBanner}
+                onClick={handleAddToCart}
+                className="flex-1 min-h-[44px] h-11 px-3.5 sm:px-5 rounded-full bg-accent-sand text-accent-ink font-display font-extrabold uppercase tracking-wider text-[11px] sm:text-sm inline-flex items-center justify-center gap-1.5 sm:gap-2 hover:opacity-95 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed transition-transform duration-150"
+              >
+                {justAddedBanner ? (
+                  <>
+                    <Check className="w-4 h-4 shrink-0" />
+                    <span className="whitespace-nowrap">
+                      Agregado a tu bolsa
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <ShoppingBag className="w-4 h-4 shrink-0" />
+                    <span className="whitespace-nowrap">
+                      {totalDraftQty === 0
+                        ? !selectedSize
+                          ? 'Selecciona una talla'
+                          : isInmediataAtMax
+                            ? 'Ya tienes el stock máximo en tu carrito'
+                            : isPreorderAtMax
+                              ? `Tope detal alcanzado (máx. ${MAX_RETAIL_ON_DEMAND})`
+                              : 'Selecciona cantidad'
+                        : draftEntries.length === 1
+                          ? draftEntries[0].modality === 'bajo_pedido'
+                            ? `APARTAR ${draftEntries[0].qty}× TALLA ${draftEntries[0].size} (50%)`
+                            : `AGREGAR ${draftEntries[0].qty}× TALLA ${draftEntries[0].size}`
+                          : draftEntries.every(
+                                (e) => e.modality === 'bajo_pedido'
+                              )
+                            ? `APARTAR ${totalDraftQty} PRENDAS (50%)`
+                            : `AGREGAR ${totalDraftQty} PRENDAS`}
+                    </span>
+                  </>
+                )}
+              </button>
+            </div>
+          )}
         </div>
             </m.div>
           </m.div>

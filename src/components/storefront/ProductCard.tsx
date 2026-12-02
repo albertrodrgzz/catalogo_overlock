@@ -35,9 +35,11 @@ export const ProductCard = memo(function ProductCard({
   const coverImage = product.images[0] || '/assets/emblema-circular.webp';
   const isAboveFold = index < 4;
 
-  const availableSizesText = product.enabled_sizes
-    .filter((size) => isSizeAvailable(product, size))
-    .join(' · ');
+  const availableSizesText = soldOut
+    ? ''
+    : product.enabled_sizes
+        .filter((size) => isSizeAvailable(product, size))
+        .join(' · ');
 
   const showCampaignBadge = isFeaturedCampaign && !soldOut;
   const showLastUnitBadge = scarcityLabel === 'Última unidad' && !soldOut;
@@ -46,11 +48,11 @@ export const ProductCard = memo(function ProductCard({
     <article
       role="button"
       tabIndex={0}
-      onClick={() => onSelectProduct(product, soldOut)}
+      onClick={() => onSelectProduct(product, false)}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          onSelectProduct(product, soldOut);
+          onSelectProduct(product, false);
         }
       }}
       className="group cursor-pointer h-full flex flex-col gap-2.5 p-2 sm:p-2.5 rounded-2xl bg-[#141414]/95 border border-[#262626]/90 hover:border-[#D8C7B2]/40 active:scale-[0.98] transition-[transform,border-color] duration-150 focus-within:ring-1 focus-within:ring-accent-sand focus:outline-none focus-visible:ring-1 focus-visible:ring-accent-sand"
@@ -63,17 +65,18 @@ export const ProductCard = memo(function ProductCard({
           loading={isAboveFold ? 'eager' : 'lazy'}
           fetchPriority={isAboveFold ? 'high' : 'auto'}
           decoding="async"
-          className={`w-full h-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03] ${
-            soldOut ? 'opacity-45 grayscale-[30%]' : ''
+          className={`w-full h-full object-cover ${
+            soldOut
+              ? 'grayscale opacity-40'
+              : 'transition-transform duration-300 ease-out group-hover:scale-[1.03]'
           }`}
         />
 
-        {/* Solo etiquetas estrictamente necesarias (sin BAJO PEDIDO ni ENTREGA INMEDIATA) */}
         {(soldOut || showCampaignBadge || showLastUnitBadge) && (
           <div className="absolute top-2 left-2 flex flex-col items-start gap-1 pointer-events-none max-w-[calc(100%-1rem)]">
             {soldOut && (
-              <span className="px-2 py-0.5 rounded-full bg-[#2A1414]/95 border border-status-agotado/50 text-status-agotado-text font-display font-semibold uppercase tracking-wider text-[10px]">
-                Agotado
+              <span className="px-2.5 py-0.5 rounded-full bg-[#1C1010] border border-status-agotado/65 text-status-agotado-text font-display font-bold uppercase tracking-wider text-[10px] shadow-sm">
+                AGOTADO
               </span>
             )}
 
@@ -109,7 +112,11 @@ export const ProductCard = memo(function ProductCard({
             {product.sku}
           </span>
 
-          <h3 className="font-display font-bold text-xs sm:text-sm text-text-primary line-clamp-2 leading-snug min-h-[2.2rem] sm:min-h-[2.5rem]">
+          <h3
+            className={`font-display font-bold text-xs sm:text-sm line-clamp-2 leading-snug min-h-[2.2rem] sm:min-h-[2.5rem] ${
+              soldOut ? 'text-text-secondary' : 'text-text-primary'
+            }`}
+          >
             {product.name}
           </h3>
         </div>
@@ -117,7 +124,11 @@ export const ProductCard = memo(function ProductCard({
         <div className="space-y-1.5">
           {/* Fila alineada: Precio a la izquierda + Tallas disponibles a la derecha */}
           <div className="flex items-center justify-between gap-2 pt-0.5">
-            <span className="text-sm sm:text-base font-semibold text-text-primary tabular-nums-data">
+            <span
+              className={`text-sm sm:text-base font-semibold tabular-nums-data ${
+                soldOut ? 'text-text-secondary' : 'text-text-primary'
+              }`}
+            >
               {formatPriceBcv(product.price_bcv)}
             </span>
 
@@ -131,18 +142,10 @@ export const ProductCard = memo(function ProductCard({
             )}
           </div>
 
-          {/* Botón directo para prendas agotadas en Entrega Inmediata */}
           {soldOut && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onSelectProduct(product, true);
-              }}
-              className="w-full min-h-[36px] px-2 py-1.5 rounded-xl bg-bg-elevated border border-accent-sand/40 text-accent-sand hover:bg-accent-sand hover:text-accent-ink hover:border-accent-sand font-display font-bold uppercase tracking-wider text-[10px] sm:text-[11px] whitespace-nowrap transition-transform duration-150 active:scale-[0.98]"
-            >
-              APARTAR CON 50%
-            </button>
+            <p className="text-[11px] font-medium text-text-secondary/80 pt-0.5">
+              Sin disponibilidad
+            </p>
           )}
         </div>
       </div>

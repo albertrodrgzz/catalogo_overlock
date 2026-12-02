@@ -71,6 +71,8 @@ export function ProductFormModal({
   const [priceBcv, setPriceBcv] = useState('16');
   const [modality, setModality] = useState<Modality>('inmediata');
   const [isActive, setIsActive] = useState(true);
+  const [isSoldOut, setIsSoldOut] = useState(false);
+  const [soldOutNotice, setSoldOutNotice] = useState<string | null>(null);
   const [enabledSizes, setEnabledSizes] = useState<SizeKey[]>(['M', 'L']);
   const [stockBySize, setStockBySize] = useState<Partial<Record<SizeKey, number>>>({
     S: 0,
@@ -107,6 +109,7 @@ export function ProductFormModal({
     if (!isOpen) return;
     setErrorMsg(null);
     setSkuNotice(null);
+    setSoldOutNotice(null);
     setNameFocused(false);
     setUploadProgress(null);
 
@@ -117,6 +120,7 @@ export function ProductFormModal({
       setPriceBcv(String(editingProduct.price_bcv));
       setModality(editingProduct.modality);
       setIsActive(editingProduct.is_active);
+      setIsSoldOut(Boolean(editingProduct.is_sold_out));
       setEnabledSizes(
         editingProduct.enabled_sizes.length > 0
           ? editingProduct.enabled_sizes
@@ -142,6 +146,7 @@ export function ProductFormModal({
       setPriceBcv('16');
       setModality('inmediata');
       setIsActive(true);
+      setIsSoldOut(false);
       setEnabledSizes(['M', 'L']);
       setStockBySize({ S: 0, M: 2, L: 2, XL: 0 });
       setPreorderSizes({ S: true, M: true, L: true, XL: true });
@@ -366,6 +371,7 @@ export function ProductFormModal({
       stock_by_size: sanitizedStock,
       preorder_sizes: sanitizedPreorder,
       is_active: isActive,
+      is_sold_out: isSoldOut,
     };
 
     setSaving(true);
@@ -677,6 +683,55 @@ export function ProductFormModal({
                 </span>
               </button>
             </div>
+          </div>
+
+          {/* Control de Agotado manual (aplica a Inmediata y Bajo Pedido) */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <span className="block font-display font-bold text-[11px] uppercase tracking-wider text-text-secondary">
+                Disponibilidad (Agotado)
+              </span>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={isSoldOut}
+              onClick={() => {
+                const next = !isSoldOut;
+                setIsSoldOut(next);
+                if (!next && modality === 'inmediata') {
+                  const totalStock = enabledSizes.reduce(
+                    (sum, sz) =>
+                      sum + Math.max(0, Math.floor(Number(stockBySize[sz] ?? 0))),
+                    0
+                  );
+                  if (totalStock <= 0) {
+                    setSoldOutNotice(
+                      'Esta prenda tiene stock en 0. Suma al menos 1 unidad en una talla para que vuelva a estar disponible.'
+                    );
+                    return;
+                  }
+                }
+                setSoldOutNotice(null);
+              }}
+              className={`w-full min-h-[38px] px-3 rounded-xl border flex items-center justify-between text-xs font-medium transition-colors ${
+                isSoldOut
+                  ? 'bg-status-agotado-bg border-status-agotado/50 text-status-agotado-text'
+                  : 'bg-bg-surface border-border-subtle text-text-primary'
+              }`}
+            >
+              <span>
+                {isSoldOut
+                  ? 'Marcada como AGOTADA en catálogo'
+                  : 'Disponible según stock / tallas'}
+              </span>
+              <span className="font-display font-bold uppercase text-[10px]">
+                {isSoldOut ? 'AGOTADO' : 'NO'}
+              </span>
+            </button>
+            {soldOutNotice && (
+              <p className="text-[11px] text-accent-sand">{soldOutNotice}</p>
+            )}
           </div>
 
           {/* Selector de Tallas Flexibles + Inventario */}

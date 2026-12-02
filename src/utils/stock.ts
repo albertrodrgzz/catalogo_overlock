@@ -21,7 +21,7 @@ export function getTotalStock(product: Product): number {
  * - totalStock >= 3 o 0 -> null
  */
 export function getScarcityLabel(product: Product): string | null {
-  if (product.modality !== 'inmediata') return null;
+  if (product.is_sold_out || product.modality !== 'inmediata') return null;
   const totalStock = getTotalStock(product);
   if (totalStock === 1) return 'Última unidad';
   if (totalStock === 2) return 'Quedan 2';

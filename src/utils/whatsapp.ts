@@ -111,3 +111,17 @@ export function buildWholesaleWhatsappUrl(whatsappNumber: string): string {
   const encoded = encodeURIComponent(WHOLESALE_PREFILL_MESSAGE);
   return `https://wa.me/${cleanPhone}?text=${encoded}`;
 }
+
+/**
+ * Construye el enlace de WhatsApp para consultar reposición de una prenda agotada.
+ */
+export function buildRestockWhatsappUrl(
+  whatsappNumber: string,
+  sku: string,
+  productName: string
+): string {
+  const cleanPhone =
+    whatsappNumber.replace(/\D/g, '') || DEFAULT_WHATSAPP_NUMBER;
+  const message = `Hola OVERLOCK, ¿tienen fecha de reposición para la prenda *${productName}* (SKU: ${sku})?`;
+  return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`;
+}

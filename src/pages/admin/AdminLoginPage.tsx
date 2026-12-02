@@ -58,7 +58,7 @@ export function AdminLoginPage() {
 
   return (
     <main className="relative z-10 min-h-screen bg-transparent text-text-primary flex items-center justify-center p-4 overflow-hidden">
-      <div className="relative z-10 w-full max-w-sm bg-[#141414]/88 backdrop-blur-md border border-[#262626]/90 rounded-2xl p-6 sm:p-8 space-y-6 shadow-2xl">
+      <div className="relative z-10 w-full max-w-sm bg-[#141414] border border-[#262626] rounded-2xl p-6 sm:p-8 space-y-6 shadow-2xl">
         <div className="flex flex-col items-center text-center gap-3">
           {!logoError ? (
             <img

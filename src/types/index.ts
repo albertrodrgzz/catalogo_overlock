@@ -70,6 +70,7 @@ export interface Product {
   stock_by_size: Partial<Record<SizeKey, number>>;
   preorder_sizes: Partial<Record<SizeKey, boolean>>;
   is_active: boolean;
+  is_sold_out: boolean;
   created_at: string;
   updated_at: string;
 }

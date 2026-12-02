@@ -50,6 +50,7 @@ CREATE TABLE IF NOT EXISTS public.products (
   stock_by_size jsonb NOT NULL DEFAULT '{"M": 0, "L": 0}'::jsonb,
   preorder_sizes jsonb NOT NULL DEFAULT '{"M": true, "L": true}'::jsonb,
   is_active boolean NOT NULL DEFAULT true,
+  is_sold_out boolean NOT NULL DEFAULT false,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
@@ -95,6 +96,9 @@ CREATE TABLE IF NOT EXISTS public.store_config (
 );
 
 -- 3.5 Evolución idempotente sobre instalaciones existentes
+ALTER TABLE public.products
+  ADD COLUMN IF NOT EXISTS is_sold_out boolean NOT NULL DEFAULT false;
+
 ALTER TABLE public.store_config
   DROP COLUMN IF EXISTS bcv_rate;
 

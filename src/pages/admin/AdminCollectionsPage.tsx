@@ -315,7 +315,7 @@ export function AdminCollectionsPage() {
         <button
           type="button"
           onClick={openCreateModal}
-          className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-5 rounded-full bg-accent-sand text-accent-ink font-display font-extrabold uppercase tracking-wider text-xs hover:opacity-95 active:scale-[0.98] transition-all duration-200"
+          className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-5 rounded-full bg-accent-sand text-accent-ink font-display font-extrabold uppercase tracking-wider text-xs hover:opacity-95 active:scale-[0.98] transition-[transform,opacity] duration-150"
         >
           <Plus className="w-4 h-4" />
           <span>Nueva Colección</span>
@@ -347,10 +347,10 @@ export function AdminCollectionsPage() {
             return (
               <div
                 key={col.id}
-                className={`p-3.5 sm:p-4 rounded-2xl bg-[#141414]/92 backdrop-blur-sm border flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:border-[#D8C7B2]/40 transition-all duration-200 ${
+                className={`p-3.5 sm:p-4 rounded-2xl bg-[#141414] border flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-[border-color,opacity] duration-150 ${
                   col.is_active
-                    ? 'border-[#262626]/90'
-                    : 'border-[#262626]/60 opacity-65'
+                    ? 'border-[#262626] hover:border-[#D8C7B2]/40'
+                    : 'border-[#262626]/70 opacity-70'
                 }`}
               >
                 <div className="flex items-center gap-3 min-w-0">

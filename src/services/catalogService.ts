@@ -38,15 +38,31 @@ const GARMENT_PREFIX_STOPWORDS = new Set([
 ]);
 
 /**
- * Determina si una prenda de Entrega Inmediata está completamente agotada
- * en todas sus tallas habilitadas.
+ * Determina si una prenda está agotada bajo cualquiera de estas 3 condiciones:
+ * 1) `is_sold_out` marcado manualmente como true (aplica a inmediata y bajo_pedido).
+ * 2) Modalidad `inmediata` sin stock > 0 en ninguna talla habilitada.
+ * 3) Modalidad `bajo_pedido` con todas las tallas habilitadas desactivadas (`preorder_sizes[size] === false`).
  */
 export function isProductSoldOut(product: Product): boolean {
-  if (product.modality !== 'inmediata') return false;
+  if (product.is_sold_out) return true;
   if (!product.enabled_sizes || product.enabled_sizes.length === 0) return true;
+
+  if (product.modality === 'inmediata') {
+    return product.enabled_sizes.every(
+      (size) => Number(product.stock_by_size?.[size] ?? 0) <= 0
+    );
+  }
+
   return product.enabled_sizes.every(
-    (size) => Number(product.stock_by_size?.[size] ?? 0) <= 0
+    (size) => product.preorder_sizes?.[size] === false
   );
+}
+
+function normalizeProduct(raw: Product): Product {
+  return {
+    ...raw,
+    is_sold_out: Boolean(raw.is_sold_out),
+  };
 }
 
 /**
@@ -153,7 +169,10 @@ export async function getActiveCollections(): Promise<Collection[]> {
 
 export async function getActiveProducts(): Promise<Product[]> {
   if (isMockMode || !supabase) {
-    const active = mockStorage.getProducts().filter((p) => p.is_active);
+    const active = mockStorage
+      .getProducts()
+      .map(normalizeProduct)
+      .filter((p) => p.is_active);
     return sortProductsWithSoldOutLast(active);
   }
 
@@ -164,7 +183,9 @@ export async function getActiveProducts(): Promise<Product[]> {
     .order('created_at', { ascending: false });
 
   if (error) throw error;
-  return sortProductsWithSoldOutLast((data ?? []) as Product[]);
+  return sortProductsWithSoldOutLast(
+    ((data ?? []) as Product[]).map(normalizeProduct)
+  );
 }
 
 export async function getStoreConfig(): Promise<StoreConfig> {
@@ -278,7 +299,7 @@ export async function deleteCollection(id: string): Promise<void> {
 
 export async function getAllProducts(): Promise<Product[]> {
   if (isMockMode || !supabase) {
-    return mockStorage.getProducts();
+    return mockStorage.getProducts().map(normalizeProduct);
   }
 
   const { data, error } = await supabase
@@ -287,15 +308,20 @@ export async function getAllProducts(): Promise<Product[]> {
     .order('created_at', { ascending: false });
 
   if (error) throw error;
-  return (data ?? []) as Product[];
+  return ((data ?? []) as Product[]).map(normalizeProduct);
 }
 
 export async function createProduct(input: ProductInput): Promise<Product> {
+  const payload: ProductInput = {
+    ...input,
+    is_sold_out: Boolean(input.is_sold_out),
+  };
+
   if (isMockMode || !supabase) {
-    const products = mockStorage.getProducts();
+    const products = mockStorage.getProducts().map(normalizeProduct);
     const now = new Date().toISOString();
     const created: Product = {
-      ...input,
+      ...payload,
       id: `prod-${crypto.randomUUID()}`,
       created_at: now,
       updated_at: now,
@@ -306,27 +332,34 @@ export async function createProduct(input: ProductInput): Promise<Product> {
 
   const { data, error } = await supabase
     .from('products')
-    .insert(input)
+    .insert(payload)
     .select()
     .single();
 
   if (error) throw error;
-  return data as Product;
+  return normalizeProduct(data as Product);
 }
 
 export async function updateProduct(
   id: string,
   updates: Partial<ProductInput>
 ): Promise<Product> {
+  const sanitizedUpdates: Partial<ProductInput> = {
+    ...updates,
+    ...(updates.is_sold_out !== undefined
+      ? { is_sold_out: Boolean(updates.is_sold_out) }
+      : {}),
+  };
+
   if (isMockMode || !supabase) {
-    const products = mockStorage.getProducts();
+    const products = mockStorage.getProducts().map(normalizeProduct);
     const index = products.findIndex((p) => p.id === id);
     if (index === -1) throw new Error('Producto no encontrado');
-    const updated: Product = {
+    const updated: Product = normalizeProduct({
       ...products[index],
-      ...updates,
+      ...sanitizedUpdates,
       updated_at: new Date().toISOString(),
-    };
+    });
     products[index] = updated;
     mockStorage.saveProducts(products);
     return updated;
@@ -334,13 +367,13 @@ export async function updateProduct(
 
   const { data, error } = await supabase
     .from('products')
-    .update(updates)
+    .update(sanitizedUpdates)
     .eq('id', id)
     .select()
     .single();
 
   if (error) throw error;
-  return data as Product;
+  return normalizeProduct(data as Product);
 }
 
 export async function deleteProduct(id: string): Promise<void> {
