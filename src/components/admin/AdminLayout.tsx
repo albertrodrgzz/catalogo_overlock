@@ -37,7 +37,7 @@ const ADMIN_TABS = [
   {
     to: '/admin/colecciones',
     label: 'Colecciones',
-    mobileLabel: 'Colecciones',
+    mobileLabel: 'Colecc.',
     icon: FolderKanban,
     end: false,
   },
@@ -408,7 +408,7 @@ export function AdminLayout() {
               to={tab.to}
               end={tab.end}
               className={({ isActive }) =>
-                `flex flex-col items-center justify-center gap-1 py-2.5 text-[10px] font-display font-bold uppercase tracking-wider transition-colors ${
+                `flex flex-col items-center justify-center gap-1 py-2.5 text-[10px] font-display font-bold uppercase tracking-normal transition-colors ${
                   isActive ? 'text-accent-sand' : 'text-text-secondary'
                 }`
               }

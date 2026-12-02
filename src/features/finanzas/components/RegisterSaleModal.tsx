@@ -3,7 +3,17 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { useBodyScrollLock } from '../../../hooks/useBodyScrollLock';
 import { useModalBackHandler } from '../../../hooks/useModalBackHandler';
 import type { SizeKey } from '../../../types';
-import { formatBs, formatUsd, getLocalTodayIso } from '../domain/calculations';
+import {
+  formatBs,
+  formatUnitSubtitleParts,
+  formatUsd,
+  getLocalTodayIso,
+} from '../domain/calculations';
+import {
+  buildCatalogProductComboboxOptions,
+  buildCustomerComboboxOptions,
+} from './comboboxOptions';
+import { SearchableCombobox } from './SearchableCombobox';
 import type {
   CatalogProductSummary,
   CreateCustomerInput,
@@ -55,10 +65,8 @@ export function RegisterSaleModal({
   onCreateCustomer,
   onRegisterSale,
 }: RegisterSaleModalProps) {
-  const [customerId, setCustomerId] = useState(() => customers[0]?.id ?? '');
-  const [creatingCustomer, setCreatingCustomer] = useState(
-    () => customers.length === 0
-  );
+  const [customerId, setCustomerId] = useState('');
+  const [creatingCustomer, setCreatingCustomer] = useState(false);
   const [newCustomerName, setNewCustomerName] = useState('');
   const [newCustomerPhone, setNewCustomerPhone] = useState('');
 
@@ -116,6 +124,48 @@ export function RegisterSaleModal({
     if (creatingCustomer || !customerId) return null;
     return customerRisks.find((r) => r.customerId === customerId) ?? null;
   }, [creatingCustomer, customerId, customerRisks]);
+
+  const customerOptions = useMemo(
+    () => buildCustomerComboboxOptions(customers, customerRisks),
+    [customers, customerRisks]
+  );
+
+  const catalogProductOptions = useMemo(
+    () =>
+      buildCatalogProductComboboxOptions(
+        catalogProducts,
+        unit?.size,
+        unit?.model_name
+      ),
+    [catalogProducts, unit?.size, unit?.model_name]
+  );
+
+  const unitSubtitle = useMemo(() => {
+    if (!unit) return '';
+    const { subtitleExtra } = formatUnitSubtitleParts(
+      unit.model_name,
+      unit.size,
+      unit.color
+    );
+    return subtitleExtra
+      ? `${unit.model_name} · ${subtitleExtra}`
+      : unit.model_name;
+  }, [unit]);
+
+  const handleQuickCreateCustomer = async (typedName: string) => {
+    setErrorMsg(null);
+    try {
+      const created = await onCreateCustomer({
+        full_name: typedName,
+        phone_whatsapp: '',
+      });
+      setCustomerId(created.id);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'No se pudo crear el cliente.'
+      );
+    }
+  };
 
   if (!isOpen || !unit) return null;
 
@@ -213,8 +263,7 @@ export function RegisterSaleModal({
               Registrar Venta / Apartado
             </h2>
             <p className="text-[11px] text-text-secondary truncate">
-              {unit.model_name} · Talla {unit.size}
-              {unit.color ? ` · ${unit.color}` : ''}
+              {unitSubtitle}
             </p>
           </div>
           <button
@@ -269,19 +318,16 @@ export function RegisterSaleModal({
                 />
               </div>
             ) : (
-              <select
+              <SearchableCombobox
+                ariaLabel="Seleccionar o crear cliente"
+                options={customerOptions}
                 value={customerId}
-                onChange={(e) => setCustomerId(e.target.value)}
-                required
-                className="w-full px-3 py-2 rounded-xl bg-bg-primary border border-border-subtle text-sm text-text-primary focus:border-accent-sand/60 focus:outline-none"
-              >
-                {customers.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.full_name}
-                    {c.phone_whatsapp ? ` (${c.phone_whatsapp})` : ''}
-                  </option>
-                ))}
-              </select>
+                onChange={setCustomerId}
+                placeholder="Buscar cliente por nombre o teléfono..."
+                onCreateNew={handleQuickCreateCustomer}
+                formatCreateNewLabel={(name) => `Crear y asignar a "${name}"`}
+                noResultsText="Escribe un nombre para crear cliente"
+              />
             )}
 
             {selectedCustomerRisk?.hasOverdue && intent !== 'contado' && (
@@ -465,24 +511,22 @@ export function RegisterSaleModal({
 
           {/* Vínculo con catálogo público para descuento automático de stock */}
           <div className="space-y-2">
-            <label className="block space-y-1">
+            <div className="space-y-1">
               <span className="flex items-center gap-1.5 text-[11px] font-display font-bold uppercase tracking-wider text-text-secondary">
                 <Link2 className="w-3.5 h-3.5 text-accent-sand" />
                 Producto Público Vinculado (Descuento de Stock)
               </span>
-              <select
+              <SearchableCombobox
+                ariaLabel="Producto público vinculado"
+                options={catalogProductOptions}
                 value={linkedProductId}
-                onChange={(e) => setLinkedProductId(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl bg-bg-primary border border-border-subtle text-xs text-text-primary focus:border-accent-sand/60 focus:outline-none"
-              >
-                <option value="">No descontar del catálogo público</option>
-                {catalogProducts.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    [{p.sku}] {p.name} ({p.modality === 'inmediata' ? 'Inmediata' : 'Bajo Pedido'})
-                  </option>
-                ))}
-              </select>
-            </label>
+                onChange={setLinkedProductId}
+                allowEmpty
+                emptyOptionLabel="No descontar del catálogo público"
+                placeholder="No descontar (buscar por nombre o SKU)..."
+                noResultsText="Sin productos coincidentes"
+              />
+            </div>
 
             {stockImpact && (
               <p className="text-[11px] px-3 py-2 rounded-xl bg-status-inmediata-bg border border-status-inmediata/30 text-status-inmediata-text tabular-nums-data">

@@ -1,5 +1,5 @@
 import { CheckCircle2, X } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { useBodyScrollLock } from '../../../hooks/useBodyScrollLock';
 import { useModalBackHandler } from '../../../hooks/useModalBackHandler';
 import type {
@@ -7,6 +7,8 @@ import type {
   InventoryUnit,
   UpdateInventoryUnitInput,
 } from '../domain/types';
+import { buildCatalogProductComboboxOptions } from './comboboxOptions';
+import { SearchableCombobox } from './SearchableCombobox';
 
 interface EditUnitModalProps {
   unit: InventoryUnit;
@@ -36,6 +38,12 @@ export function EditUnitModal({
 
   useBodyScrollLock(true);
   useModalBackHandler(true, onClose);
+
+  const catalogProductOptions = useMemo(
+    () =>
+      buildCatalogProductComboboxOptions(catalogProducts, size, modelName),
+    [catalogProducts, size, modelName]
+  );
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -113,23 +121,21 @@ export function EditUnitModal({
             </div>
           )}
 
-          <label className="block space-y-1">
+          <div className="space-y-1">
             <span className="block text-[11px] font-display font-bold uppercase tracking-wider text-text-secondary">
               Producto Catálogo Vinculado
             </span>
-            <select
+            <SearchableCombobox
+              ariaLabel="Producto catálogo vinculado"
+              options={catalogProductOptions}
               value={productId}
-              onChange={(e) => setProductId(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl bg-bg-primary border border-border-subtle text-sm text-text-primary focus:border-accent-sand/60 focus:outline-none"
-            >
-              <option value="">Sin vínculo al catálogo público</option>
-              {catalogProducts.map((p) => (
-                <option key={p.id} value={p.id}>
-                  [{p.sku}] {p.name}
-                </option>
-              ))}
-            </select>
-          </label>
+              onChange={setProductId}
+              allowEmpty
+              emptyOptionLabel="Sin vínculo al catálogo público"
+              placeholder="Sin vínculo (buscar por nombre o SKU)..."
+              noResultsText="Sin productos coincidentes"
+            />
+          </div>
 
           <label className="block space-y-1">
             <span className="block text-[11px] font-display font-bold uppercase tracking-wider text-text-secondary">

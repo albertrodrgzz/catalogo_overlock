@@ -383,14 +383,14 @@ export function FinanzasPage() {
                 role="tab"
                 aria-selected={active}
                 onClick={() => setActiveTab(tab.id)}
-                className={`inline-flex items-center justify-center gap-1.5 px-2 py-2.5 rounded-xl text-[11px] sm:text-xs font-display font-bold uppercase tracking-wider transition-colors ${
+                className={`inline-flex items-center justify-center gap-1 sm:gap-1.5 px-1 sm:px-2.5 py-2.5 rounded-xl text-[11px] sm:text-xs font-display font-bold uppercase tracking-normal sm:tracking-wider transition-colors ${
                   active
                     ? 'bg-accent-sand text-accent-ink'
                     : 'text-text-secondary hover:text-text-primary'
                 }`}
               >
-                <Icon className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">{tab.label}</span>
+                <Icon className="hidden min-[400px]:block w-3.5 h-3.5 shrink-0" />
+                <span className="whitespace-nowrap">{tab.label}</span>
                 {tab.id === 'cobranza' &&
                   !loading &&
                   kpis.overdueUnitsCount > 0 && (
@@ -556,7 +556,9 @@ export function FinanzasPage() {
           <EditSaleModal
             sale={editingSale}
             customers={snapshot.customers}
+            customerRisks={customerRisks}
             onClose={() => setEditingSale(null)}
+            onCreateCustomer={handleCreateCustomer}
             onSave={handleUpdateSale}
           />
         )}

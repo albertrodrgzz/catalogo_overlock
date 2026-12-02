@@ -1,18 +1,24 @@
 import { CheckCircle2, X } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { useBodyScrollLock } from '../../../hooks/useBodyScrollLock';
 import { useModalBackHandler } from '../../../hooks/useModalBackHandler';
 import type {
+  CreateCustomerInput,
   Customer,
+  CustomerRiskSummary,
   PaymentMode,
   SalesLedgerRow,
   UpdateSaleInput,
 } from '../domain/types';
+import { buildCustomerComboboxOptions } from './comboboxOptions';
+import { SearchableCombobox } from './SearchableCombobox';
 
 interface EditSaleModalProps {
   sale: SalesLedgerRow;
   customers: Customer[];
+  customerRisks?: CustomerRiskSummary[];
   onClose: () => void;
+  onCreateCustomer?: (input: CreateCustomerInput) => Promise<Customer>;
   onSave: (
     saleId: string,
     updates: UpdateSaleInput,
@@ -29,7 +35,9 @@ const PAYMENT_MODES: Array<{ value: PaymentMode; label: string }> = [
 export function EditSaleModal({
   sale,
   customers,
+  customerRisks = [],
   onClose,
+  onCreateCustomer,
   onSave,
 }: EditSaleModalProps) {
   const [customerId, setCustomerId] = useState(sale.customer_id);
@@ -49,9 +57,35 @@ export function EditSaleModal({
   useBodyScrollLock(true);
   useModalBackHandler(true, onClose);
 
+  const customerOptions = useMemo(
+    () => buildCustomerComboboxOptions(customers, customerRisks),
+    [customers, customerRisks]
+  );
+
+  const handleQuickCreateCustomer = async (typedName: string) => {
+    if (!onCreateCustomer) return;
+    setErrorMsg(null);
+    try {
+      const created = await onCreateCustomer({
+        full_name: typedName,
+        phone_whatsapp: '',
+      });
+      setCustomerId(created.id);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'No se pudo crear el cliente.'
+      );
+    }
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+
+    if (!customerId) {
+      setErrorMsg('Selecciona un cliente.');
+      return;
+    }
 
     const parsedPrice = Number(totalPriceBcv);
     if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
@@ -132,23 +166,21 @@ export function EditSaleModal({
             </div>
           )}
 
-          <label className="block space-y-1">
+          <div className="space-y-1">
             <span className="block text-[11px] font-display font-bold uppercase tracking-wider text-text-secondary">
               Cliente Asignado
             </span>
-            <select
+            <SearchableCombobox
+              ariaLabel="Cliente asignado"
+              options={customerOptions}
               value={customerId}
-              onChange={(e) => setCustomerId(e.target.value)}
+              onChange={setCustomerId}
+              placeholder="Buscar cliente por nombre o teléfono..."
+              onCreateNew={onCreateCustomer ? handleQuickCreateCustomer : undefined}
+              formatCreateNewLabel={(name) => `Crear y asignar a "${name}"`}
               required
-              className="w-full px-3 py-2.5 rounded-xl bg-bg-primary border border-border-subtle text-sm text-text-primary focus:border-accent-sand/60 focus:outline-none"
-            >
-              {customers.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.full_name}
-                </option>
-              ))}
-            </select>
-          </label>
+            />
+          </div>
 
           <div className="space-y-1.5">
             <span className="block text-[11px] font-display font-bold uppercase tracking-wider text-text-secondary">

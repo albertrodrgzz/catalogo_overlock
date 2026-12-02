@@ -453,3 +453,148 @@ export function buildCustomerRiskList(
 
   return result;
 }
+
+export function normalizeSearchText(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function containsWholeToken(
+  normalizedText: string,
+  normalizedToken: string,
+  allowTallaPrefix = false
+): boolean {
+  if (!normalizedText || !normalizedToken) return false;
+  const prefix = allowTallaPrefix ? '(?:talla\\s+)?' : '';
+  const pattern = new RegExp(
+    `(?:^|[\\s\\-_/.,(])${prefix}${escapeRegExp(normalizedToken)}(?:[\\s\\-_/.,)]|$)`
+  );
+  return pattern.test(normalizedText);
+}
+
+/**
+ * Evita duplicar talla o color cuando `model_name` ya los incluye.
+ */
+export function formatUnitSubtitleParts(
+  modelName: string,
+  size: string,
+  color: string
+): { showSize: boolean; showColor: boolean; subtitleExtra: string } {
+  const normModel = normalizeSearchText(modelName);
+  const cleanSize = size.trim().toUpperCase();
+  const normSize = normalizeSearchText(cleanSize);
+  const cleanColor = color.trim();
+  const normColor = normalizeSearchText(cleanColor);
+
+  const showSize =
+    Boolean(cleanSize) && !containsWholeToken(normModel, normSize, true);
+
+  let colorAlreadyPresent = false;
+  if (normColor) {
+    colorAlreadyPresent = containsWholeToken(normModel, normColor, false);
+    // Contempla concordancia de género en español (ej. Negro / Negra, Blanco / Blanca)
+    if (
+      !colorAlreadyPresent &&
+      normColor.length >= 4 &&
+      (normColor.endsWith('o') || normColor.endsWith('a'))
+    ) {
+      const altColor =
+        normColor.slice(0, -1) + (normColor.endsWith('o') ? 'a' : 'o');
+      colorAlreadyPresent = containsWholeToken(normModel, altColor, false);
+    }
+  }
+
+  const showColor = Boolean(cleanColor) && !colorAlreadyPresent;
+  const parts: string[] = [];
+  if (showSize) parts.push(`Talla ${cleanSize}`);
+  if (showColor) parts.push(cleanColor);
+
+  return {
+    showSize,
+    showColor,
+    subtitleExtra: parts.join(' · '),
+  };
+}
+
+const GENERIC_MODEL_STOPWORDS = new Set([
+  'camiseta',
+  'franela',
+  'polera',
+  'chemise',
+  'hoodie',
+  'sueter',
+  'short',
+  'pantalon',
+  'conjunto',
+  'oversize',
+  'boxy',
+  'fit',
+  'talla',
+  'color',
+  'negro',
+  'negra',
+  'blanco',
+  'blanca',
+  'beige',
+  'azul',
+  'marino',
+  'gris',
+  'verde',
+  'rojo',
+  'roja',
+  'rosa',
+  'marron',
+  'cafe',
+  'arena',
+  'crema',
+  'para',
+  'con',
+  'sin',
+  'del',
+  'las',
+  'los',
+  'una',
+  'uno',
+]);
+
+/**
+ * Puntúa coincidencia entre un producto del catálogo público y `unit.model_name`
+ * para ordenar sugerencias relevantes primero.
+ */
+export function scoreProductMatch(
+  productName: string,
+  modelName: string
+): number {
+  const normProd = normalizeSearchText(productName);
+  const normModel = normalizeSearchText(modelName);
+  if (!normProd || !normModel) return 0;
+
+  if (normProd === normModel) return 100;
+  if (normModel.includes(normProd) || normProd.includes(normModel)) return 80;
+
+  const prodTokens = normProd
+    .split(/[\s\-_/.,()]+/)
+    .filter((t) => t.length >= 3 && !GENERIC_MODEL_STOPWORDS.has(t));
+  const modelTokens = new Set(
+    normModel
+      .split(/[\s\-_/.,()]+/)
+      .filter((t) => t.length >= 3 && !GENERIC_MODEL_STOPWORDS.has(t))
+  );
+
+  let matchedTokens = 0;
+  for (const token of prodTokens) {
+    if (modelTokens.has(token)) {
+      matchedTokens += 1;
+    }
+  }
+
+  return matchedTokens > 0 ? matchedTokens * 20 : 0;
+}

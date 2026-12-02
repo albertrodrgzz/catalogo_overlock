@@ -543,7 +543,7 @@ export const finanzasRepository = {
         ? 'apartada'
         : 'en_cuotas';
 
-    const effectiveProductId = linkedProductId ?? unit.product_id;
+    const effectiveProductId = linkedProductId;
     const now = new Date().toISOString();
     const today = getLocalTodayIso();
 
