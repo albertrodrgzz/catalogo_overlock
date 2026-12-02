@@ -104,10 +104,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             MOCK_AUTH_KEY,
             JSON.stringify(demoUser)
           );
-          window.sessionStorage.setItem(
-            'overlock_admin_last_active',
-            String(Date.now())
-          );
+          if (typeof navigator === 'undefined' || navigator.onLine) {
+            window.localStorage.setItem(
+              'overlock_admin_last_active',
+              String(Date.now())
+            );
+          }
         } catch {
           // Silencioso
         }
@@ -127,13 +129,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     if (data.user) {
-      try {
-        window.sessionStorage.setItem(
-          'overlock_admin_last_active',
-          String(Date.now())
-        );
-      } catch {
-        // Silencioso
+      if (typeof navigator === 'undefined' || navigator.onLine) {
+        try {
+          window.localStorage.setItem(
+            'overlock_admin_last_active',
+            String(Date.now())
+          );
+        } catch {
+          // Silencioso
+        }
       }
       setUser({ id: data.user.id, email: data.user.email ?? normalizedEmail });
     }
@@ -141,6 +145,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     try {
+      window.localStorage.removeItem('overlock_admin_last_active');
       window.sessionStorage.removeItem('overlock_admin_last_active');
     } catch {
       // Silencioso

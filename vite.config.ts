@@ -13,7 +13,12 @@ function overlockServiceWorkerPlugin(): Plugin {
       if (!fs.existsSync(swPath)) return;
 
       const emittedAssets = Object.keys(bundle)
-        .filter((file) => /\.(js|css|webp|png|svg|woff2?)$/i.test(file))
+        .filter(
+          (file) =>
+            /\.(js|css|webp|png|svg|woff2?)$/i.test(file) &&
+            !file.includes('admin-chunk') &&
+            !file.includes('admin-finanzas-chunk')
+        )
         .map((file) => `/${file.replace(/^\/+/, '')}`);
 
       const staticPublicAssets = [

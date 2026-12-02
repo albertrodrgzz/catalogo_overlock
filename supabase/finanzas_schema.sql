@@ -246,6 +246,13 @@ FROM calc;
 -- ============================================================================
 -- 6. Seguridad estricta: RLS + Revocación total de acceso público (anon/PUBLIC)
 -- ============================================================================
+-- IMPORTANTE (Seguridad Auth):
+-- Estas políticas asumen un único usuario administrador en Supabase Auth.
+-- Mantén DESACTIVADO el registro público en Supabase Dashboard:
+--   Authentication -> Providers -> Email -> Desactivar "Allow new users to sign up"
+-- Si en el futuro habilitas registros públicos para clientes, sustituye
+-- `auth.uid() IS NOT NULL` por un filtro explícito de correo/rol administrador,
+-- p. ej.: `(auth.jwt() ->> 'email') = 'tu-admin@overlock.com'`.
 
 ALTER TABLE public.batches ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.inventory_units ENABLE ROW LEVEL SECURITY;
@@ -314,3 +321,49 @@ CREATE POLICY "payments_admin_insert"
   ON public.payments FOR INSERT
   TO authenticated
   WITH CHECK (auth.uid() IS NOT NULL);
+
+-- ============================================================================
+-- 7. RPC atómica para decrementar stock en el catálogo público (products)
+-- ============================================================================
+-- Usa SECURITY INVOKER para respetar las políticas RLS de public.products
+-- y jsonb_set para decrementar de forma atómica sin condiciones de carrera.
+
+CREATE OR REPLACE FUNCTION public.decrement_product_size_stock(
+  p_product_id uuid,
+  p_size text
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = public
+AS $$
+DECLARE
+  v_size text := upper(trim(coalesce(p_size, '')));
+  v_rows integer;
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION 'Acceso denegado: requiere autenticación de administrador';
+  END IF;
+
+  IF v_size NOT IN ('S', 'M', 'L', 'XL') THEN
+    RETURN false;
+  END IF;
+
+  UPDATE public.products
+  SET stock_by_size = jsonb_set(
+    coalesce(stock_by_size, '{}'::jsonb),
+    ARRAY[v_size],
+    to_jsonb(GREATEST(0, COALESCE((stock_by_size ->> v_size)::integer, 0) - 1)),
+    true
+  )
+  WHERE id = p_product_id
+    AND modality = 'inmediata'
+    AND COALESCE((stock_by_size ->> v_size)::integer, 0) > 0;
+
+  GET DIAGNOSTICS v_rows = ROW_COUNT;
+  RETURN v_rows > 0;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.decrement_product_size_stock(uuid, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.decrement_product_size_stock(uuid, text) TO authenticated;

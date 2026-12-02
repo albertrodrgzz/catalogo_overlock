@@ -35,7 +35,10 @@ export async function refreshPendingStatus(
   lastError: string | null = null,
   lastSyncedAt?: string | null
 ): Promise<number> {
-  const count = await finanzasDb.sync_queue.count();
+  const count = await finanzasDb.sync_queue
+    .where('status')
+    .anyOf('pending', 'syncing')
+    .count();
   publishSyncStatus({
     pendingCount: count,
     syncing: false,
@@ -69,30 +72,11 @@ async function applyStockDecrementRemote(
   sizeKey: SizeKey
 ): Promise<void> {
   if (!supabase) return;
-  const { data: prod, error: fetchError } = await supabase
-    .from('products')
-    .select('id, modality, stock_by_size')
-    .eq('id', productId)
-    .single();
-
-  if (fetchError) throw fetchError;
-  if (!prod || prod.modality !== 'inmediata') return;
-
-  const currentStock = (prod.stock_by_size ?? {}) as Record<string, number>;
-  const currentQty = Number(currentStock[sizeKey] ?? 0);
-  if (!Number.isFinite(currentQty) || currentQty <= 0) return;
-
-  const nextStock = {
-    ...currentStock,
-    [sizeKey]: Math.max(0, currentQty - 1),
-  };
-
-  const { error: updateError } = await supabase
-    .from('products')
-    .update({ stock_by_size: nextStock })
-    .eq('id', productId);
-
-  if (updateError) throw updateError;
+  const { error } = await supabase.rpc('decrement_product_size_stock', {
+    p_product_id: productId,
+    p_size: sizeKey,
+  });
+  if (error) throw error;
 }
 
 async function applyStockDecrementMock(
@@ -197,7 +181,10 @@ async function processSyncItem(item: SyncQueueItem): Promise<void> {
 }
 
 async function runFlush(): Promise<SyncFlushResult> {
-  const queue = await finanzasDb.sync_queue.orderBy('created_at').toArray();
+  const queue = await finanzasDb.sync_queue
+    .where('status')
+    .anyOf('pending', 'syncing')
+    .sortBy('created_at');
   if (queue.length === 0) {
     publishSyncStatus({ pendingCount: 0, syncing: false, lastError: null });
     return { processed: 0, remaining: 0, error: null };
@@ -232,7 +219,10 @@ async function runFlush(): Promise<SyncFlushResult> {
       await processSyncItem(item);
       await finanzasDb.sync_queue.delete(item.id);
       processed += 1;
-      const remainingNow = await finanzasDb.sync_queue.count();
+      const remainingNow = await finanzasDb.sync_queue
+        .where('status')
+        .anyOf('pending', 'syncing')
+        .count();
       publishSyncStatus({
         pendingCount: remainingNow,
         syncing: remainingNow > 0,
@@ -243,17 +233,24 @@ async function runFlush(): Promise<SyncFlushResult> {
         err instanceof Error
           ? err.message
           : 'Error sincronizando operación pendiente.';
+      const networkFailure = isNetworkFailure(err);
       await finanzasDb.sync_queue.update(item.id, {
-        status: isNetworkFailure(err) ? 'pending' : 'failed',
+        status: networkFailure ? 'pending' : 'failed',
         retries: (item.retries ?? 0) + 1,
         last_error: msg,
       });
       lastError = msg;
-      break;
+      // Solo detiene la cola por fallo de red; errores lógicos quedan en 'failed' sin bloquear el resto (HoL)
+      if (networkFailure) {
+        break;
+      }
     }
   }
 
-  const remaining = await finanzasDb.sync_queue.count();
+  const remaining = await finanzasDb.sync_queue
+    .where('status')
+    .anyOf('pending', 'syncing')
+    .count();
   const nowIso = remaining === 0 ? new Date().toISOString() : undefined;
   await refreshPendingStatus(lastError, nowIso);
 

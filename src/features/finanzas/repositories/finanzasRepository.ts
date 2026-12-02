@@ -213,10 +213,34 @@ async function readSnapshotFromDexie(): Promise<FinanzasSnapshot> {
   };
 }
 
+async function fetchAllPaymentsPaginated(): Promise<PaymentRecord[]> {
+  if (!supabase) return [];
+  const PAGE_SIZE = 1000;
+  const allPayments: PaymentRecord[] = [];
+  let from = 0;
+
+  while (true) {
+    const { data, error } = await supabase
+      .from('payments')
+      .select('*')
+      .order('payment_date', { ascending: false })
+      .order('created_at', { ascending: false })
+      .range(from, from + PAGE_SIZE - 1);
+
+    if (error) throw error;
+    const rows = (data ?? []) as PaymentRecord[];
+    allPayments.push(...rows);
+    if (rows.length < PAGE_SIZE) break;
+    from += PAGE_SIZE;
+  }
+
+  return allPayments;
+}
+
 async function pullRemoteIntoDexie(): Promise<void> {
   if (!supabase) return;
 
-  const [batchesRes, unitsRes, customersRes, salesRes, paymentsRes, productsRes] =
+  const [batchesRes, unitsRes, customersRes, salesRes, allPayments, productsRes] =
     await Promise.all([
       supabase
         .from('batches')
@@ -234,12 +258,7 @@ async function pullRemoteIntoDexie(): Promise<void> {
         .from('sales')
         .select('*')
         .order('created_at', { ascending: false }),
-      supabase
-        .from('payments')
-        .select('*')
-        .order('payment_date', { ascending: false })
-        .order('created_at', { ascending: false })
-        .limit(500),
+      fetchAllPaymentsPaginated(),
       supabase
         .from('products')
         .select(
@@ -252,11 +271,13 @@ async function pullRemoteIntoDexie(): Promise<void> {
   if (unitsRes.error) throw unitsRes.error;
   if (customersRes.error) throw customersRes.error;
   if (salesRes.error) throw salesRes.error;
-  if (paymentsRes.error) throw paymentsRes.error;
   if (productsRes.error) throw productsRes.error;
 
-  // Solo reemplaza espejo local si no quedaron operaciones pendientes en sync_queue
-  const pendingCount = await finanzasDb.sync_queue.count();
+  // Ignora ítems 'failed' para permitir refrescar datos del servidor; solo bloquea si hay 'pending' o 'syncing'
+  const pendingCount = await finanzasDb.sync_queue
+    .where('status')
+    .anyOf('pending', 'syncing')
+    .count();
   if (pendingCount > 0) return;
 
   await finanzasDb.transaction(
@@ -291,8 +312,8 @@ async function pullRemoteIntoDexie(): Promise<void> {
       if (salesRes.data?.length) {
         await finanzasDb.sales.bulkPut(salesRes.data as LocalSaleRecord[]);
       }
-      if (paymentsRes.data?.length) {
-        await finanzasDb.payments.bulkPut(paymentsRes.data as PaymentRecord[]);
+      if (allPayments.length > 0) {
+        await finanzasDb.payments.bulkPut(allPayments);
       }
       if (productsRes.data?.length) {
         await finanzasDb.catalog_products.bulkPut(

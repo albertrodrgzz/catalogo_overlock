@@ -22,6 +22,9 @@ export function useAdminIdleTimeout(): void {
   const lastWriteRef = useRef<number>(0);
 
   const performTimeoutLogout = useCallback(async () => {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      return;
+    }
     if (isLoggingOutRef.current) return;
     isLoggingOutRef.current = true;
 
@@ -29,6 +32,7 @@ export function useAdminIdleTimeout(): void {
       await signOut();
     } finally {
       try {
+        window.localStorage.removeItem(ADMIN_LAST_ACTIVE_KEY);
         window.sessionStorage.removeItem(ADMIN_LAST_ACTIVE_KEY);
         window.sessionStorage.removeItem('overlock_mock_admin_session_v1');
       } catch {
@@ -39,8 +43,11 @@ export function useAdminIdleTimeout(): void {
   }, [signOut, navigate]);
 
   const checkInactivity = useCallback((): boolean => {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      return false;
+    }
     try {
-      const raw = window.sessionStorage.getItem(ADMIN_LAST_ACTIVE_KEY);
+      const raw = window.localStorage.getItem(ADMIN_LAST_ACTIVE_KEY);
       if (!raw) return false;
       const lastActive = Number(raw);
       if (Number.isFinite(lastActive) && Date.now() - lastActive >= INACTIVITY_LIMIT) {
@@ -58,6 +65,9 @@ export function useAdminIdleTimeout(): void {
       window.clearTimeout(timerRef.current);
     }
     timerRef.current = window.setTimeout(() => {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        return;
+      }
       if (!checkInactivity()) {
         void performTimeoutLogout();
       }
@@ -71,10 +81,12 @@ export function useAdminIdleTimeout(): void {
         return;
       }
       lastWriteRef.current = now;
-      try {
-        window.sessionStorage.setItem(ADMIN_LAST_ACTIVE_KEY, String(now));
-      } catch {
-        // Silencioso
+      if (typeof navigator === 'undefined' || navigator.onLine) {
+        try {
+          window.localStorage.setItem(ADMIN_LAST_ACTIVE_KEY, String(now));
+        } catch {
+          // Silencioso
+        }
       }
       scheduleTimer();
     },
