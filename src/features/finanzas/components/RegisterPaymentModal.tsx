@@ -119,13 +119,13 @@ export function RegisterPaymentModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="register-payment-title"
     >
       <div className="w-full sm:max-w-md max-h-[92vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-bg-surface border border-border-subtle shadow-2xl">
-        <div className="sticky top-0 z-10 px-5 py-4 bg-bg-surface/95 backdrop-blur-md border-b border-border-subtle flex items-center justify-between gap-2">
+        <div className="sticky top-0 z-10 px-5 py-4 bg-bg-surface border-b border-border-subtle flex items-center justify-between gap-2">
           <div className="min-w-0">
             <h2
               id="register-payment-title"

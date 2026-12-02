@@ -1,22 +1,21 @@
 import {
   HandCoins,
-  History,
   Layers,
   LayoutDashboard,
   RefreshCw,
-  Users,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import { TRIGGER_SYNC_EVENT } from '../../lib/syncStatusBus';
-import { ClientesRiesgoView } from './components/ClientesRiesgoView';
-import { CobrosMorososView } from './components/CobrosMorososView';
+import { CobranzaView } from './components/CobranzaView';
 import { FinanzasDashboardView } from './components/FinanzasDashboardView';
-import { HistorialMovimientosView } from './components/HistorialMovimientosView';
 import { LotesStockView } from './components/LotesStockView';
-import { NewBatchModal } from './components/NewBatchModal';
-import { NewUnitModal } from './components/NewUnitModal';
-import { RegisterPaymentModal } from './components/RegisterPaymentModal';
-import { RegisterSaleModal } from './components/RegisterSaleModal';
 import {
   buildCustomerRiskList,
   calculateExecutiveKpis,
@@ -26,11 +25,17 @@ import type {
   CreateBatchInput,
   CreateCustomerInput,
   CreateInventoryUnitInput,
+  Customer,
   FinanzasSnapshot,
   InventoryUnit,
+  PaymentRecord,
   RegisterPaymentInput,
   RegisterSaleInput,
   SalesLedgerRow,
+  UpdateCustomerInput,
+  UpdateInventoryUnitInput,
+  UpdatePaymentInput,
+  UpdateSaleInput,
 } from './domain/types';
 import {
   finanzasRepository,
@@ -38,27 +43,66 @@ import {
   saveDailyBcvRate,
 } from './repositories/finanzasRepository';
 
-type FinanzasSubTab =
-  | 'dashboard'
-  | 'cobros'
-  | 'clientes'
-  | 'lotes'
-  | 'historial';
+const CustomerDetailDrawer = lazy(() =>
+  import('./components/CustomerDetailDrawer').then((m) => ({
+    default: m.CustomerDetailDrawer,
+  }))
+);
+const EditCustomerModal = lazy(() =>
+  import('./components/EditCustomerModal').then((m) => ({
+    default: m.EditCustomerModal,
+  }))
+);
+const EditPaymentModal = lazy(() =>
+  import('./components/EditPaymentModal').then((m) => ({
+    default: m.EditPaymentModal,
+  }))
+);
+const EditSaleModal = lazy(() =>
+  import('./components/EditSaleModal').then((m) => ({
+    default: m.EditSaleModal,
+  }))
+);
+const EditUnitModal = lazy(() =>
+  import('./components/EditUnitModal').then((m) => ({
+    default: m.EditUnitModal,
+  }))
+);
+const NewBatchModal = lazy(() =>
+  import('./components/NewBatchModal').then((m) => ({
+    default: m.NewBatchModal,
+  }))
+);
+const NewUnitModal = lazy(() =>
+  import('./components/NewUnitModal').then((m) => ({
+    default: m.NewUnitModal,
+  }))
+);
+const RegisterPaymentModal = lazy(() =>
+  import('./components/RegisterPaymentModal').then((m) => ({
+    default: m.RegisterPaymentModal,
+  }))
+);
+const RegisterSaleModal = lazy(() =>
+  import('./components/RegisterSaleModal').then((m) => ({
+    default: m.RegisterSaleModal,
+  }))
+);
 
-const SUB_TABS: Array<{
-  id: FinanzasSubTab;
+type FinanzasMainTab = 'resumen' | 'cobranza' | 'inventario';
+
+const MAIN_TABS: Array<{
+  id: FinanzasMainTab;
   label: string;
   icon: typeof LayoutDashboard;
 }> = [
-  { id: 'dashboard', label: 'Ejecutivo', icon: LayoutDashboard },
-  { id: 'cobros', label: 'Cobros', icon: HandCoins },
-  { id: 'clientes', label: 'Clientes', icon: Users },
-  { id: 'lotes', label: 'Lotes y Stock', icon: Layers },
-  { id: 'historial', label: 'Historial', icon: History },
+  { id: 'resumen', label: 'Resumen', icon: LayoutDashboard },
+  { id: 'cobranza', label: 'Cobranza', icon: HandCoins },
+  { id: 'inventario', label: 'Inventario', icon: Layers },
 ];
 
 export function FinanzasPage() {
-  const [activeTab, setActiveTab] = useState<FinanzasSubTab>('dashboard');
+  const [activeTab, setActiveTab] = useState<FinanzasMainTab>('resumen');
   const [snapshot, setSnapshot] = useState<FinanzasSnapshot>({
     batches: [],
     units: [],
@@ -75,13 +119,23 @@ export function FinanzasPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
+  const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(
+    null
+  );
   const [newBatchOpen, setNewBatchOpen] = useState(false);
   const [unitModalBatch, setUnitModalBatch] = useState<Batch | null>(null);
+  const [editingUnit, setEditingUnit] = useState<InventoryUnit | null>(null);
   const [saleModalUnit, setSaleModalUnit] = useState<InventoryUnit | null>(
     null
   );
   const [paymentModalSale, setPaymentModalSale] =
     useState<SalesLedgerRow | null>(null);
+  const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null);
+  const [editingSale, setEditingSale] = useState<SalesLedgerRow | null>(null);
+  const [editingPaymentCtx, setEditingPaymentCtx] = useState<{
+    payment: PaymentRecord;
+    sale: SalesLedgerRow;
+  } | null>(null);
 
   const loadSnapshot = useCallback(async () => {
     setRefreshing(true);
@@ -158,6 +212,14 @@ export function FinanzasPage() {
     [snapshot.customers, snapshot.ledger]
   );
 
+  const selectedCustomer = useMemo(
+    () =>
+      selectedCustomerId
+        ? snapshot.customers.find((c) => c.id === selectedCustomerId) ?? null
+        : null,
+    [snapshot.customers, selectedCustomerId]
+  );
+
   const suggestedBatchNumber = useMemo(() => {
     if (snapshot.batches.length === 0) return 1;
     return (
@@ -177,6 +239,27 @@ export function FinanzasPage() {
     setToastMsg(`Prenda "${input.model_name}" agregada al lote.`);
   };
 
+  const handleUpdateUnit = async (
+    unitId: string,
+    updates: UpdateInventoryUnitInput
+  ) => {
+    await finanzasRepository.updateInventoryUnit(unitId, updates);
+    await loadSnapshot();
+    setToastMsg('Prenda actualizada correctamente.');
+  };
+
+  const handleDeleteUnit = async (unitId: string) => {
+    try {
+      await finanzasRepository.deleteInventoryUnit(unitId);
+      await loadSnapshot();
+      setToastMsg('Prenda eliminada del inventario.');
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'No se pudo eliminar la prenda.'
+      );
+    }
+  };
+
   const handleCreateCustomer = async (input: CreateCustomerInput) => {
     const created = await finanzasRepository.createCustomer(input);
     setSnapshot((prev) => ({
@@ -188,6 +271,15 @@ export function FinanzasPage() {
     return created;
   };
 
+  const handleUpdateCustomer = async (
+    customerId: string,
+    updates: UpdateCustomerInput
+  ) => {
+    await finanzasRepository.updateCustomer(customerId, updates);
+    await loadSnapshot();
+    setToastMsg('Datos del cliente actualizados.');
+  };
+
   const handleRegisterSale = async (input: RegisterSaleInput) => {
     const { catalogStockDecremented } =
       await finanzasRepository.registerUnitSale(input);
@@ -195,8 +287,24 @@ export function FinanzasPage() {
     setToastMsg(
       catalogStockDecremented
         ? 'Operación registrada y stock público descontado automáticamente.'
-        : 'Operación registrada correctamente en el libro mayor.'
+        : 'Operación registrada correctamente.'
     );
+  };
+
+  const handleUpdateSale = async (
+    saleId: string,
+    updates: UpdateSaleInput,
+    unitId: string
+  ) => {
+    await finanzasRepository.updateSale(saleId, updates, unitId);
+    await loadSnapshot();
+    setToastMsg('Venta actualizada y estatus recalculado.');
+  };
+
+  const handleCancelSale = async (saleId: string, unitId: string) => {
+    await finanzasRepository.cancelSale(saleId, unitId);
+    await loadSnapshot();
+    setToastMsg('Venta anulada. La prenda volvió a Disponible.');
   };
 
   const handleRegisterPayment = async (input: RegisterPaymentInput) => {
@@ -205,21 +313,45 @@ export function FinanzasPage() {
     setToastMsg(
       isSettled
         ? 'Abono registrado. ¡Prenda liquidada al 100%!'
-        : 'Abono registrado correctamente en el libro mayor.'
+        : 'Abono registrado correctamente.'
     );
   };
 
+  const handleUpdatePayment = async (
+    paymentId: string,
+    updates: UpdatePaymentInput,
+    saleId: string,
+    unitId: string
+  ) => {
+    await finanzasRepository.updatePayment(paymentId, updates, saleId, unitId);
+    await loadSnapshot();
+    setToastMsg('Abono actualizado y saldo recalculado.');
+  };
+
+  const handleDeletePayment = async (
+    payment: PaymentRecord,
+    sale: SalesLedgerRow
+  ) => {
+    await finanzasRepository.deletePayment(
+      payment.id,
+      sale.sale_id,
+      sale.unit_id
+    );
+    await loadSnapshot();
+    setToastMsg('Abono eliminado y saldo actualizado.');
+  };
+
   return (
-    <div className="space-y-6">
-      {/* Header + Sub-navegación */}
-      <div className="flex flex-col gap-3">
+    <div className="space-y-5">
+      {/* Cabecera y barra segmentada fija de 3 pestañas (0 scroll horizontal) */}
+      <div className="space-y-3">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <h1 className="font-display font-extrabold text-xl uppercase tracking-tight text-text-primary">
               Finanzas / ERP
             </h1>
             <p className="text-xs text-text-secondary">
-              Lotes, inventario físico, cobranzas, riesgo de crédito e historial
+              Control unificado de resumen, cobranza e inventario
             </p>
           </div>
 
@@ -228,7 +360,7 @@ export function FinanzasPage() {
             onClick={() => void loadSnapshot()}
             disabled={refreshing}
             aria-label="Actualizar datos financieros"
-            className="p-2.5 rounded-full bg-[#141414]/92 border border-[#262626]/90 text-text-secondary hover:text-text-primary transition-colors disabled:opacity-50 shrink-0"
+            className="p-2.5 rounded-full bg-[#141414] border border-[#262626] text-text-secondary hover:text-text-primary transition-colors disabled:opacity-50 shrink-0"
           >
             <RefreshCw
               className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`}
@@ -236,13 +368,12 @@ export function FinanzasPage() {
           </button>
         </div>
 
-        {/* Sub-tabs horizontales aptos para móvil 360px+ */}
-        <div
+        <nav
           role="tablist"
           aria-label="Módulos de Finanzas"
-          className="flex items-center gap-1 p-1 rounded-2xl sm:rounded-full bg-[#141414]/92 backdrop-blur-sm border border-[#262626]/90 overflow-x-auto no-scrollbar self-stretch sm:self-start"
+          className="grid grid-cols-3 w-full gap-1 p-1 rounded-2xl bg-[#141414] border border-[#262626]"
         >
-          {SUB_TABS.map((tab) => {
+          {MAIN_TABS.map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
             return (
@@ -252,29 +383,31 @@ export function FinanzasPage() {
                 role="tab"
                 aria-selected={active}
                 onClick={() => setActiveTab(tab.id)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 sm:py-1.5 rounded-xl sm:rounded-full text-[11px] font-display font-bold uppercase tracking-wider whitespace-nowrap shrink-0 transition-colors ${
+                className={`inline-flex items-center justify-center gap-1.5 px-2 py-2.5 rounded-xl text-[11px] sm:text-xs font-display font-bold uppercase tracking-wider transition-colors ${
                   active
                     ? 'bg-accent-sand text-accent-ink'
                     : 'text-text-secondary hover:text-text-primary'
                 }`}
               >
-                <Icon className="w-3.5 h-3.5" />
-                <span>{tab.label}</span>
-                {tab.id === 'cobros' && !loading && kpis.overdueUnitsCount > 0 && (
-                  <span
-                    className={`px-1.5 py-0.2 rounded-full text-[9px] font-extrabold tabular-nums-data ${
-                      active
-                        ? 'bg-accent-ink/15 text-accent-ink'
-                        : 'bg-status-agotado-bg text-status-agotado-text'
-                    }`}
-                  >
-                    {kpis.overdueUnitsCount}
-                  </span>
-                )}
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{tab.label}</span>
+                {tab.id === 'cobranza' &&
+                  !loading &&
+                  kpis.overdueUnitsCount > 0 && (
+                    <span
+                      className={`px-1.5 py-0.2 rounded-full text-[9px] font-extrabold tabular-nums-data shrink-0 ${
+                        active
+                          ? 'bg-accent-ink/15 text-accent-ink'
+                          : 'bg-status-agotado-bg text-status-agotado-text'
+                      }`}
+                    >
+                      {kpis.overdueUnitsCount}
+                    </span>
+                  )}
               </button>
             );
           })}
-        </div>
+        </nav>
       </div>
 
       {toastMsg && (
@@ -295,34 +428,35 @@ export function FinanzasPage() {
         </div>
       )}
 
-      {activeTab === 'dashboard' && (
+      {activeTab === 'resumen' && (
         <FinanzasDashboardView
           kpis={kpis}
+          ledger={snapshot.ledger}
+          payments={snapshot.payments}
           dailyBcvRate={dailyBcvRate}
           onDailyBcvRateChange={handleDailyBcvRateChange}
+          onSelectCustomer={(cid) => setSelectedCustomerId(cid)}
+          onEditPayment={(payment, sale) =>
+            setEditingPaymentCtx({ payment, sale })
+          }
+          onDeletePayment={handleDeletePayment}
           loading={loading}
         />
       )}
 
-      {activeTab === 'cobros' && (
-        <CobrosMorososView
-          ledger={snapshot.ledger}
-          dailyBcvRate={dailyBcvRate}
-          loading={loading}
-          onOpenRegisterPayment={(sale) => setPaymentModalSale(sale)}
-        />
-      )}
-
-      {activeTab === 'clientes' && (
-        <ClientesRiesgoView
+      {activeTab === 'cobranza' && (
+        <CobranzaView
           customers={snapshot.customers}
+          customerRisks={customerRisks}
           ledger={snapshot.ledger}
           dailyBcvRate={dailyBcvRate}
           loading={loading}
+          onSelectCustomer={(cid) => setSelectedCustomerId(cid)}
+          onQuickPayment={(sale) => setPaymentModalSale(sale)}
         />
       )}
 
-      {activeTab === 'lotes' && (
+      {activeTab === 'inventario' && (
         <LotesStockView
           batches={snapshot.batches}
           units={snapshot.units}
@@ -332,60 +466,111 @@ export function FinanzasPage() {
           onOpenNewBatch={() => setNewBatchOpen(true)}
           onOpenNewUnit={(batch) => setUnitModalBatch(batch)}
           onOpenRegisterSale={(unit) => setSaleModalUnit(unit)}
+          onEditUnit={(unit) => setEditingUnit(unit)}
+          onDeleteUnit={handleDeleteUnit}
+          onSelectCustomer={(cid) => setSelectedCustomerId(cid)}
         />
       )}
 
-      {activeTab === 'historial' && (
-        <HistorialMovimientosView
-          units={snapshot.units}
-          ledger={snapshot.ledger}
-          payments={snapshot.payments}
-          loading={loading}
-        />
-      )}
+      {/* Drawers y Modales cargados bajo demanda */}
+      <Suspense fallback={null}>
+        {selectedCustomer && (
+          <CustomerDetailDrawer
+            customer={selectedCustomer}
+            ledger={snapshot.ledger}
+            payments={snapshot.payments}
+            dailyBcvRate={dailyBcvRate}
+            onClose={() => setSelectedCustomerId(null)}
+            onEditCustomer={(cust) => setEditingCustomer(cust)}
+            onRegisterPayment={(sale) => setPaymentModalSale(sale)}
+            onEditSale={(sale) => setEditingSale(sale)}
+            onCancelSale={handleCancelSale}
+            onEditPayment={(payment, sale) =>
+              setEditingPaymentCtx({ payment, sale })
+            }
+            onDeletePayment={handleDeletePayment}
+          />
+        )}
 
-      {newBatchOpen && (
-        <NewBatchModal
-          isOpen
-          suggestedBatchNumber={suggestedBatchNumber}
-          onClose={() => setNewBatchOpen(false)}
-          onSave={handleCreateBatch}
-        />
-      )}
+        {newBatchOpen && (
+          <NewBatchModal
+            isOpen
+            suggestedBatchNumber={suggestedBatchNumber}
+            onClose={() => setNewBatchOpen(false)}
+            onSave={handleCreateBatch}
+          />
+        )}
 
-      {unitModalBatch && (
-        <NewUnitModal
-          isOpen
-          batch={unitModalBatch}
-          catalogProducts={snapshot.catalogProducts}
-          onClose={() => setUnitModalBatch(null)}
-          onSave={handleCreateUnit}
-        />
-      )}
+        {unitModalBatch && (
+          <NewUnitModal
+            isOpen
+            batch={unitModalBatch}
+            catalogProducts={snapshot.catalogProducts}
+            onClose={() => setUnitModalBatch(null)}
+            onSave={handleCreateUnit}
+          />
+        )}
 
-      {saleModalUnit && (
-        <RegisterSaleModal
-          isOpen
-          unit={saleModalUnit}
-          customers={snapshot.customers}
-          customerRisks={customerRisks}
-          catalogProducts={snapshot.catalogProducts}
-          dailyBcvRate={dailyBcvRate}
-          onClose={() => setSaleModalUnit(null)}
-          onCreateCustomer={handleCreateCustomer}
-          onRegisterSale={handleRegisterSale}
-        />
-      )}
+        {editingUnit && (
+          <EditUnitModal
+            unit={editingUnit}
+            catalogProducts={snapshot.catalogProducts}
+            onClose={() => setEditingUnit(null)}
+            onSave={handleUpdateUnit}
+          />
+        )}
 
-      {paymentModalSale && (
-        <RegisterPaymentModal
-          isOpen
-          sale={paymentModalSale}
-          dailyBcvRate={dailyBcvRate}
-          onClose={() => setPaymentModalSale(null)}
-          onConfirm={handleRegisterPayment}
-        />
-      )}
+        {saleModalUnit && (
+          <RegisterSaleModal
+            isOpen
+            unit={saleModalUnit}
+            customers={snapshot.customers}
+            customerRisks={customerRisks}
+            catalogProducts={snapshot.catalogProducts}
+            dailyBcvRate={dailyBcvRate}
+            onClose={() => setSaleModalUnit(null)}
+            onCreateCustomer={handleCreateCustomer}
+            onRegisterSale={handleRegisterSale}
+          />
+        )}
+
+        {paymentModalSale && (
+          <RegisterPaymentModal
+            isOpen
+            sale={paymentModalSale}
+            dailyBcvRate={dailyBcvRate}
+            onClose={() => setPaymentModalSale(null)}
+            onConfirm={handleRegisterPayment}
+          />
+        )}
+
+        {editingCustomer && (
+          <EditCustomerModal
+            customer={editingCustomer}
+            onClose={() => setEditingCustomer(null)}
+            onSave={handleUpdateCustomer}
+          />
+        )}
+
+        {editingSale && (
+          <EditSaleModal
+            sale={editingSale}
+            customers={snapshot.customers}
+            onClose={() => setEditingSale(null)}
+            onSave={handleUpdateSale}
+          />
+        )}
+
+        {editingPaymentCtx && (
+          <EditPaymentModal
+            payment={editingPaymentCtx.payment}
+            sale={editingPaymentCtx.sale}
+            dailyBcvRate={dailyBcvRate}
+            onClose={() => setEditingPaymentCtx(null)}
+            onSave={handleUpdatePayment}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }

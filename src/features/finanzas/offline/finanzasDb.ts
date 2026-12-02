@@ -30,7 +30,7 @@ export type SyncEntity =
   | 'payments'
   | 'products_stock';
 
-export type SyncAction = 'upsert' | 'update' | 'decrement_stock';
+export type SyncAction = 'upsert' | 'update' | 'delete' | 'decrement_stock';
 
 export type SyncQueueStatus = 'pending' | 'syncing' | 'failed';
 

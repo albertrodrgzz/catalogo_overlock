@@ -15,6 +15,13 @@ export interface SyncFlushResult {
 }
 
 let activeFlushPromise: Promise<SyncFlushResult> | null = null;
+let lastQueuedTimestampMs = 0;
+
+function nextMonotonicIsoTimestamp(): string {
+  const nowMs = Date.now();
+  lastQueuedTimestampMs = nowMs > lastQueuedTimestampMs ? nowMs : lastQueuedTimestampMs + 1;
+  return new Date(lastQueuedTimestampMs).toISOString();
+}
 
 function isNetworkFailure(err: unknown): boolean {
   if (typeof navigator !== 'undefined' && !navigator.onLine) return true;
@@ -35,12 +42,16 @@ export async function refreshPendingStatus(
   lastError: string | null = null,
   lastSyncedAt?: string | null
 ): Promise<number> {
-  const count = await finanzasDb.sync_queue
-    .where('status')
-    .anyOf('pending', 'syncing')
-    .count();
+  const [count, failedCount] = await Promise.all([
+    finanzasDb.sync_queue
+      .where('status')
+      .anyOf('pending', 'syncing')
+      .count(),
+    finanzasDb.sync_queue.where('status').equals('failed').count(),
+  ]);
   publishSyncStatus({
     pendingCount: count,
+    failedCount,
     syncing: false,
     lastError,
     ...(lastSyncedAt !== undefined ? { lastSyncedAt } : {}),
@@ -58,7 +69,7 @@ export async function enqueueSyncItem(
     entity,
     action,
     payload,
-    created_at: new Date().toISOString(),
+    created_at: nextMonotonicIsoTimestamp(),
     retries: 0,
     status: 'pending',
   };
@@ -112,6 +123,38 @@ async function processSyncItem(item: SyncQueueItem): Promise<void> {
     return;
   }
 
+  if (item.entity === 'products_stock') {
+    if (item.action === 'decrement_stock') {
+      await applyStockDecrementRemote(
+        String(item.payload.productId),
+        String(item.payload.sizeKey) as SizeKey
+      );
+    }
+    return;
+  }
+
+  if (item.action === 'delete') {
+    const id = String(item.payload.id);
+    const { error } = await supabase.from(item.entity).delete().eq('id', id);
+    if (error) throw error;
+    return;
+  }
+
+  if (item.action === 'update') {
+    const id = String(item.payload.id);
+    const updates = { ...(item.payload.updates as Record<string, unknown>) };
+    if (item.entity === 'batches') {
+      delete updates.unit_cost_bcv;
+    }
+    const { error } = await supabase
+      .from(item.entity)
+      .update(updates)
+      .eq('id', id);
+    if (error) throw error;
+    return;
+  }
+
+  // action === 'upsert'
   switch (item.entity) {
     case 'batches': {
       // unit_cost_bcv es GENERATED ALWAYS en PostgreSQL; se omite en el INSERT
@@ -132,22 +175,10 @@ async function processSyncItem(item: SyncQueueItem): Promise<void> {
     }
 
     case 'inventory_units': {
-      if (item.action === 'upsert') {
-        const { error } = await supabase
-          .from('inventory_units')
-          .upsert(item.payload, { onConflict: 'id', ignoreDuplicates: true });
-        if (error) throw error;
-        return;
-      }
-      if (item.action === 'update') {
-        const id = String(item.payload.id);
-        const updates = item.payload.updates as Record<string, unknown>;
-        const { error } = await supabase
-          .from('inventory_units')
-          .update(updates)
-          .eq('id', id);
-        if (error) throw error;
-      }
+      const { error } = await supabase
+        .from('inventory_units')
+        .upsert(item.payload, { onConflict: 'id', ignoreDuplicates: true });
+      if (error) throw error;
       return;
     }
 
@@ -160,21 +191,11 @@ async function processSyncItem(item: SyncQueueItem): Promise<void> {
     }
 
     case 'payments': {
-      // Idempotencia estricta por UUID en cliente: ON CONFLICT (id) DO NOTHING
+      // Idempotencia por UUID en cliente: ON CONFLICT (id) DO NOTHING
       const { error } = await supabase
         .from('payments')
         .upsert(item.payload, { onConflict: 'id', ignoreDuplicates: true });
       if (error) throw error;
-      return;
-    }
-
-    case 'products_stock': {
-      if (item.action === 'decrement_stock') {
-        await applyStockDecrementRemote(
-          String(item.payload.productId),
-          String(item.payload.sizeKey) as SizeKey
-        );
-      }
       return;
     }
   }
@@ -264,4 +285,31 @@ export function flushSyncQueue(): Promise<SyncFlushResult> {
     });
   }
   return activeFlushPromise;
+}
+
+export async function retryFailedSyncItems(): Promise<SyncFlushResult> {
+  const failedItems = await finanzasDb.sync_queue
+    .where('status')
+    .equals('failed')
+    .toArray();
+  for (const item of failedItems) {
+    await finanzasDb.sync_queue.update(item.id, {
+      status: 'pending',
+      last_error: undefined,
+    });
+  }
+  await refreshPendingStatus(null);
+  return flushSyncQueue();
+}
+
+export async function discardFailedSyncItems(): Promise<number> {
+  const failedItems = await finanzasDb.sync_queue
+    .where('status')
+    .equals('failed')
+    .toArray();
+  if (failedItems.length > 0) {
+    await finanzasDb.sync_queue.bulkDelete(failedItems.map((i) => i.id));
+  }
+  await refreshPendingStatus(null);
+  return failedItems.length;
 }

@@ -287,6 +287,65 @@ export function buildCollectionWhatsappUrl(params: {
     : `https://wa.me/?text=${encoded}`;
 }
 
+export function buildCustomerConsolidatedWhatsappUrl(params: {
+  customerName: string;
+  customerPhone: string;
+  openSales: SalesLedgerRow[];
+  dailyBcvRate: number;
+}): string {
+  const safeRate =
+    Number.isFinite(params.dailyBcvRate) && params.dailyBcvRate > 0
+      ? params.dailyBcvRate
+      : 1;
+  const cleanPhone = normalizeWhatsappPhone(params.customerPhone);
+
+  if (params.openSales.length === 0) {
+    const greeting = encodeURIComponent(
+      `Hola ${params.customerName}, te escribimos de OVERLOCK.`
+    );
+    return cleanPhone
+      ? `https://wa.me/${cleanPhone}?text=${greeting}`
+      : `https://wa.me/?text=${greeting}`;
+  }
+
+  if (params.openSales.length === 1) {
+    const only = params.openSales[0];
+    return buildCollectionWhatsappUrl({
+      customerName: params.customerName,
+      customerPhone: params.customerPhone,
+      modelName: only.model_name,
+      pendingBcv: only.pending_bcv,
+      dailyBcvRate: safeRate,
+    });
+  }
+
+  let totalPending = 0;
+  const itemLines = params.openSales.map((s) => {
+    const p = Math.max(0, Number(s.pending_bcv) || 0);
+    totalPending += p;
+    return `• ${s.model_name}: ${formatUsd(p)}`;
+  });
+
+  const roundedTotal = round2(totalPending);
+  const amountBs = round2(roundedTotal * safeRate);
+
+  const lines = [
+    `Hola ${params.customerName}, te escribimos de OVERLOCK con el resumen de tus prendas pendientes:`,
+    '',
+    ...itemLines,
+    '',
+    `*Total pendiente:* ${formatUsd(roundedTotal)}`,
+    `*Equivalente hoy:* ${formatBs(amountBs)} (Tasa BCV ${safeRate.toFixed(2)})`,
+    '',
+    '¡Gracias por tu preferencia!',
+  ];
+
+  const encoded = encodeURIComponent(lines.join('\n'));
+  return cleanPhone
+    ? `https://wa.me/${cleanPhone}?text=${encoded}`
+    : `https://wa.me/?text=${encoded}`;
+}
+
 export function buildCustomerRiskList(
   customers: Customer[],
   ledger: SalesLedgerRow[]

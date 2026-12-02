@@ -18,16 +18,6 @@ BEGIN
 END;
 $$;
 
--- Garantiza inmutabilidad append-only en el historial de abonos (payments)
-CREATE OR REPLACE FUNCTION public.prevent_payment_mutation()
-RETURNS trigger
-LANGUAGE plpgsql
-AS $$
-BEGIN
-  RAISE EXCEPTION 'La tabla payments es inmutable (append-only): no se permite % sobre registros existentes.', TG_OP;
-END;
-$$;
-
 -- ============================================================================
 -- 2. Tablas relacionales del ERP (/admin/finanzas)
 -- ============================================================================
@@ -98,7 +88,7 @@ CREATE TABLE IF NOT EXISTS public.sales (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
--- 2.5 Historial inmutable de abonos — append-only (payments)
+-- 2.5 Historial de abonos (payments)
 CREATE TABLE IF NOT EXISTS public.payments (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   sale_id uuid NOT NULL REFERENCES public.sales(id) ON DELETE RESTRICT,
@@ -141,7 +131,7 @@ CREATE INDEX IF NOT EXISTS idx_payments_payment_date
   ON public.payments (payment_date DESC);
 
 -- ============================================================================
--- 4. Triggers (updated_at e inmutabilidad de payments)
+-- 4. Triggers (updated_at)
 -- ============================================================================
 
 DROP TRIGGER IF EXISTS trg_inventory_units_updated_at ON public.inventory_units;
@@ -157,10 +147,6 @@ CREATE TRIGGER trg_sales_updated_at
   EXECUTE FUNCTION public.set_updated_at();
 
 DROP TRIGGER IF EXISTS trg_payments_append_only ON public.payments;
-CREATE TRIGGER trg_payments_append_only
-  BEFORE UPDATE OR DELETE ON public.payments
-  FOR EACH ROW
-  EXECUTE FUNCTION public.prevent_payment_mutation();
 
 -- ============================================================================
 -- 5. Vista analítica y libro mayor de ventas: v_sales_ledger
@@ -273,7 +259,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON public.batches TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.inventory_units TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.customers TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.sales TO authenticated;
-GRANT SELECT, INSERT ON public.payments TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.payments TO authenticated;
 GRANT SELECT ON public.v_sales_ledger TO authenticated;
 
 -- Políticas RLS: solo usuario autenticado (auth.uid() IS NOT NULL)
@@ -309,7 +295,7 @@ CREATE POLICY "sales_admin_all"
   USING (auth.uid() IS NOT NULL)
   WITH CHECK (auth.uid() IS NOT NULL);
 
--- 6.5 payments (append-only: solo lectura e inserción permitidas)
+-- 6.5 payments (CRUD administrativo completo)
 DROP POLICY IF EXISTS "payments_admin_select" ON public.payments;
 CREATE POLICY "payments_admin_select"
   ON public.payments FOR SELECT
@@ -322,8 +308,21 @@ CREATE POLICY "payments_admin_insert"
   TO authenticated
   WITH CHECK (auth.uid() IS NOT NULL);
 
+DROP POLICY IF EXISTS "payments_admin_update" ON public.payments;
+CREATE POLICY "payments_admin_update"
+  ON public.payments FOR UPDATE
+  TO authenticated
+  USING (auth.uid() IS NOT NULL)
+  WITH CHECK (auth.uid() IS NOT NULL);
+
+DROP POLICY IF EXISTS "payments_admin_delete" ON public.payments;
+CREATE POLICY "payments_admin_delete"
+  ON public.payments FOR DELETE
+  TO authenticated
+  USING (auth.uid() IS NOT NULL);
+
 -- ============================================================================
--- 7. RPC atómica para decrementar stock en el catálogo público (products)
+-- 7. RPCs administrativas (stock atómico y anulación controlada de ventas)
 -- ============================================================================
 -- Usa SECURITY INVOKER para respetar las políticas RLS de public.products
 -- y jsonb_set para decrementar de forma atómica sin condiciones de carrera.
@@ -367,3 +366,38 @@ $$;
 
 REVOKE ALL ON FUNCTION public.decrement_product_size_stock(uuid, text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.decrement_product_size_stock(uuid, text) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.cancel_sale_and_release_unit(
+  p_sale_id uuid
+)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = public
+AS $$
+DECLARE
+  v_unit_id uuid;
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION 'Acceso denegado: requiere autenticación de administrador';
+  END IF;
+
+  SELECT unit_id INTO v_unit_id
+  FROM public.sales
+  WHERE id = p_sale_id;
+
+  IF v_unit_id IS NULL THEN
+    RETURN;
+  END IF;
+
+  DELETE FROM public.payments WHERE sale_id = p_sale_id;
+  DELETE FROM public.sales WHERE id = p_sale_id;
+  UPDATE public.inventory_units
+  SET status = 'disponible',
+      updated_at = now()
+  WHERE id = v_unit_id;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.cancel_sale_and_release_unit(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.cancel_sale_and_release_unit(uuid) TO authenticated;

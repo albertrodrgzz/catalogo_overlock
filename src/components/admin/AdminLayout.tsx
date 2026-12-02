@@ -1,5 +1,6 @@
 import { m } from 'framer-motion';
 import {
+  AlertTriangle,
   BarChart3,
   ExternalLink,
   FolderKanban,
@@ -8,6 +9,7 @@ import {
   Package,
   RefreshCw,
   Settings,
+  Trash2,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
@@ -54,6 +56,7 @@ export function AdminLayout() {
   const [syncState, setSyncState] = useState<SyncStatusState>(() =>
     readSyncStatus()
   );
+  const [showErrorMenu, setShowErrorMenu] = useState(false);
 
   const runOutboxSync = useCallback(async () => {
     try {
@@ -64,6 +67,32 @@ export function AdminLayout() {
       requestManualSync();
     } catch {
       // Silencioso si no hay red
+    }
+  }, []);
+
+  const handleRetryFailed = useCallback(async () => {
+    try {
+      const { retryFailedSyncItems } = await import(
+        '../../features/finanzas/offline/syncEngine'
+      );
+      await retryFailedSyncItems();
+      requestManualSync();
+      setShowErrorMenu(false);
+    } catch {
+      // Silencioso
+    }
+  }, []);
+
+  const handleDiscardFailed = useCallback(async () => {
+    try {
+      const { discardFailedSyncItems } = await import(
+        '../../features/finanzas/offline/syncEngine'
+      );
+      await discardFailedSyncItems();
+      requestManualSync();
+      setShowErrorMenu(false);
+    } catch {
+      // Silencioso
     }
   }, []);
 
@@ -103,6 +132,7 @@ export function AdminLayout() {
   };
 
   const hasPending = syncState.pendingCount > 0;
+  const hasFailed = syncState.failedCount > 0 || Boolean(syncState.lastError);
   const isAmberState = !isOnline || hasPending;
   const syncLabel = !isOnline
     ? `Sin conexión (${syncState.pendingCount} ${
@@ -185,6 +215,56 @@ export function AdminLayout() {
           </div>
 
           <div className="flex items-center gap-2">
+            {/* Badge discreto de errores de sincronización */}
+            {hasFailed && (
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setShowErrorMenu((prev) => !prev)}
+                  className="inline-flex items-center gap-1 min-h-[34px] px-2.5 py-1 rounded-xl bg-status-agotado-bg border border-status-agotado/50 text-[10px] font-display font-bold uppercase tracking-wider text-status-agotado-text"
+                  title={syncState.lastError ?? 'Error de sincronización'}
+                >
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {syncState.failedCount > 0
+                      ? `${syncState.failedCount} error`
+                      : 'Error sync'}
+                  </span>
+                </button>
+
+                {showErrorMenu && (
+                  <div className="absolute right-0 mt-2 w-72 rounded-2xl bg-bg-surface border border-status-agotado/50 p-3.5 shadow-2xl z-50 space-y-2.5">
+                    <p className="text-[11px] font-display font-bold uppercase tracking-wider text-status-agotado-text">
+                      Error en cola de sincronización
+                    </p>
+                    <p className="text-xs text-text-secondary break-words">
+                      {syncState.lastError ||
+                        'Hay operaciones que no pudieron sincronizarse.'}
+                    </p>
+                    <div className="flex items-center justify-end gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => void handleDiscardFailed()}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-border-subtle text-[10px] font-display font-bold uppercase text-text-secondary hover:text-status-agotado-text"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                        <span>Descartar</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleRetryFailed()}
+                        disabled={!isOnline}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-accent-sand text-accent-ink text-[10px] font-display font-extrabold uppercase disabled:opacity-40"
+                      >
+                        <RefreshCw className="w-3 h-3" />
+                        <span>Reintentar</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Indicador discreto de sincronización offline */}
             <div className="inline-flex items-center gap-1.5 min-h-[34px] px-2.5 py-1 rounded-xl bg-bg-surface border border-border-subtle text-[11px]">
               <span

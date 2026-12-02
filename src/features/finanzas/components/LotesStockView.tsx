@@ -3,9 +3,11 @@ import {
   ChevronUp,
   Layers,
   Link2,
+  Pencil,
   Plus,
   Search,
   ShoppingBag,
+  Trash2,
   X,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -29,14 +31,17 @@ interface LotesStockViewProps {
   onOpenNewBatch: () => void;
   onOpenNewUnit: (batch: Batch) => void;
   onOpenRegisterSale: (unit: InventoryUnit) => void;
+  onEditUnit: (unit: InventoryUnit) => void;
+  onDeleteUnit: (unitId: string) => Promise<void>;
+  onSelectCustomer: (customerId: string) => void;
 }
 
 const STATUS_FILTERS: Array<{ value: UnitStatusFilter; label: string }> = [
   { value: 'all', label: 'Todos' },
-  { value: 'disponible', label: 'Disponible' },
-  { value: 'apartada', label: 'Apartada' },
+  { value: 'disponible', label: 'Disponibles' },
+  { value: 'apartada', label: 'Apartadas' },
   { value: 'en_cuotas', label: 'En cuotas' },
-  { value: 'pagada', label: 'Pagado' },
+  { value: 'pagada', label: 'Pagadas' },
 ];
 
 const STATUS_BADGE_MAP: Record<
@@ -74,12 +79,20 @@ export function LotesStockView({
   onOpenNewBatch,
   onOpenNewUnit,
   onOpenRegisterSale,
+  onEditUnit,
+  onDeleteUnit,
+  onSelectCustomer,
 }: LotesStockViewProps) {
   const [statusFilter, setStatusFilter] = useState<UnitStatusFilter>('all');
+  const [batchFilter, setBatchFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [collapsedBatches, setCollapsedBatches] = useState<
     Record<string, boolean>
   >({});
+  const [confirmDeleteUnitId, setConfirmDeleteUnitId] = useState<string | null>(
+    null
+  );
+  const [deletingUnitId, setDeletingUnitId] = useState<string | null>(null);
 
   const ledgerByUnitId = useMemo(() => {
     const map = new Map<string, SalesLedgerRow>();
@@ -111,11 +124,25 @@ export function LotesStockView({
     return counts;
   }, [units]);
 
+  const availableCountByBatch = useMemo(() => {
+    const counts = new Map<string, { available: number; total: number }>();
+    for (const unit of units) {
+      const prev = counts.get(unit.batch_id) ?? { available: 0, total: 0 };
+      prev.total += 1;
+      if (unit.status === 'disponible') prev.available += 1;
+      counts.set(unit.batch_id, prev);
+    }
+    return counts;
+  }, [units]);
+
   const filteredUnitsByBatch = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const map = new Map<string, InventoryUnit[]>();
 
     for (const unit of units) {
+      if (batchFilter !== 'all' && unit.batch_id !== batchFilter) {
+        continue;
+      }
       if (statusFilter !== 'all' && unit.status !== statusFilter) {
         continue;
       }
@@ -134,7 +161,7 @@ export function LotesStockView({
       map.set(unit.batch_id, list);
     }
     return map;
-  }, [units, statusFilter, searchQuery, ledgerByUnitId]);
+  }, [units, batchFilter, statusFilter, searchQuery, ledgerByUnitId]);
 
   const toggleBatch = (batchId: string) => {
     setCollapsedBatches((prev) => ({ ...prev, [batchId]: !prev[batchId] }));
@@ -142,8 +169,8 @@ export function LotesStockView({
 
   return (
     <div className="space-y-4">
-      {/* Barra superior de filtros y acción Nuevo Lote */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      {/* Barra superior compacta: filtro de estado, filtro por lote, buscador y Nuevo Lote */}
+      <div className="space-y-2.5">
         <div className="flex flex-wrap items-center gap-1.5">
           {STATUS_FILTERS.map((opt) => {
             const active = statusFilter === opt.value;
@@ -152,10 +179,10 @@ export function LotesStockView({
                 key={opt.value}
                 type="button"
                 onClick={() => setStatusFilter(opt.value)}
-                className={`px-3 py-1.5 rounded-full text-[11px] font-display font-bold uppercase tracking-wider border transition-colors tabular-nums-data ${
+                className={`px-2.5 py-1.5 rounded-full text-[10px] sm:text-[11px] font-display font-bold uppercase tracking-wider border transition-colors tabular-nums-data ${
                   active
                     ? 'bg-accent-sand text-accent-ink border-accent-sand'
-                    : 'bg-[#141414]/92 text-text-secondary border-[#262626]/90 hover:text-text-primary'
+                    : 'bg-[#141414] text-text-secondary border-[#262626] hover:text-text-primary'
                 }`}
               >
                 {opt.label} ({statusCounts[opt.value]})
@@ -164,26 +191,42 @@ export function LotesStockView({
           })}
         </div>
 
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-          <div className="relative flex-1 sm:w-64">
-            <Search className="w-4 h-4 text-text-secondary absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="search"
-              placeholder="Buscar modelo, talla o cliente..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-8 py-2 rounded-xl bg-[#141414]/92 border border-[#262626]/90 text-xs text-text-primary placeholder:text-text-secondary/60 focus:border-accent-sand/60 focus:outline-none"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                aria-label="Limpiar búsqueda"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-text-secondary hover:text-text-primary"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+          <div className="flex items-center gap-2 flex-1">
+            <select
+              aria-label="Filtrar por lote"
+              value={batchFilter}
+              onChange={(e) => setBatchFilter(e.target.value)}
+              className="px-2.5 py-2 rounded-xl bg-[#141414] border border-[#262626] text-xs font-display font-bold text-text-primary focus:border-accent-sand/60 focus:outline-none shrink-0"
+            >
+              <option value="all">Todos los lotes</option>
+              {batches.map((b) => (
+                <option key={b.id} value={b.id}>
+                  Lote #{b.batch_number}
+                </option>
+              ))}
+            </select>
+
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 text-text-secondary absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                placeholder="Buscar prenda, talla o cliente..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full pl-9 pr-8 py-2 rounded-xl bg-[#141414] border border-[#262626] text-xs text-text-primary placeholder:text-text-secondary/60 focus:border-accent-sand/60 focus:outline-none"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Limpiar búsqueda"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-text-secondary hover:text-text-primary"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
           </div>
 
           <button
@@ -229,11 +272,16 @@ export function LotesStockView({
       ) : (
         <div className="space-y-4">
           {batches.map((batch) => {
-            const batchAllUnits = units.filter((u) => u.batch_id === batch.id);
+            if (batchFilter !== 'all' && batch.id !== batchFilter) {
+              return null;
+            }
+            const batchCounts = availableCountByBatch.get(batch.id) ?? {
+              available: 0,
+              total: 0,
+            };
             const batchFilteredUnits = filteredUnitsByBatch.get(batch.id) ?? [];
-            const availableInBatch = batchAllUnits.filter(
-              (u) => u.status === 'disponible'
-            ).length;
+            const availableInBatch = batchCounts.available;
+            const totalInBatch = batchCounts.total;
             const isCollapsed = Boolean(collapsedBatches[batch.id]);
 
             // Si hay filtro activo y este lote no tiene coincidencias, se oculta para mantener limpio el listado
@@ -247,7 +295,7 @@ export function LotesStockView({
             return (
               <section
                 key={batch.id}
-                className="rounded-2xl bg-[#141414]/92 backdrop-blur-sm border border-[#262626]/90 overflow-hidden"
+                className="rounded-2xl bg-[#141414] border border-[#262626] overflow-hidden"
               >
                 {/* Cabecera del Lote */}
                 <div className="p-4 sm:p-5 border-b border-border-subtle flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -288,7 +336,7 @@ export function LotesStockView({
                         <strong className="text-status-inmediata-text">
                           {availableInBatch}
                         </strong>{' '}
-                        / {batchAllUnits.length || batch.total_units} disp.
+                        / {totalInBatch || batch.total_units} disp.
                       </span>
                     </div>
                   </div>
@@ -374,9 +422,15 @@ export function LotesStockView({
                                 {sale && (
                                   <span>
                                     Cliente:{' '}
-                                    <strong className="text-text-primary">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        onSelectCustomer(sale.customer_id)
+                                      }
+                                      className="font-semibold text-text-primary hover:text-accent-sand underline decoration-border-subtle"
+                                    >
                                       {sale.customer_name}
-                                    </strong>
+                                    </button>
                                     {sale.pending_bcv > 0 && (
                                       <span className="text-accent-sand">
                                         {' '}
@@ -395,19 +449,23 @@ export function LotesStockView({
                               </div>
                             </div>
 
-                            <div className="flex items-center gap-2 shrink-0">
+                            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                               {unit.status === 'disponible' ? (
                                 <button
                                   type="button"
                                   onClick={() => onOpenRegisterSale(unit)}
-                                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-accent-sand/15 border border-accent-sand/40 text-[11px] font-display font-bold uppercase tracking-wider text-accent-sand hover:bg-accent-sand hover:text-accent-ink transition-colors"
+                                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-accent-sand/15 border border-accent-sand/40 text-[11px] font-display font-bold uppercase tracking-wider text-accent-sand hover:bg-accent-sand hover:text-accent-ink transition-colors"
                                 >
                                   <ShoppingBag className="w-3.5 h-3.5" />
-                                  <span>Registrar Venta / Apartado</span>
+                                  <span>Vender / Apartar</span>
                                 </button>
                               ) : sale ? (
-                                <span
-                                  className={`px-2.5 py-1 rounded-lg border text-[10px] font-display font-bold uppercase tracking-wider tabular-nums-data ${
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onSelectCustomer(sale.customer_id)
+                                  }
+                                  className={`px-2.5 py-1.5 rounded-lg border text-[10px] font-display font-bold uppercase tracking-wider tabular-nums-data ${
                                     sale.collection_status === 'atrasado'
                                       ? 'bg-status-agotado-bg border-status-agotado/40 text-status-agotado-text'
                                       : sale.collection_status === 'pagado'
@@ -420,8 +478,53 @@ export function LotesStockView({
                                     : sale.collection_status === 'atrasado'
                                       ? `Atrasado · ${formatShortDate(sale.next_due_date)}`
                                       : `Cobro · ${formatShortDate(sale.next_due_date)}`}
-                                </span>
+                                </button>
                               ) : null}
+
+                              <button
+                                type="button"
+                                onClick={() => onEditUnit(unit)}
+                                aria-label="Editar prenda"
+                                title="Editar prenda"
+                                className="p-2 rounded-xl bg-bg-primary border border-border-subtle text-text-secondary hover:text-accent-sand hover:border-accent-sand/40 transition-colors"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+
+                              {unit.status === 'disponible' && (
+                                confirmDeleteUnitId === unit.id ? (
+                                  <button
+                                    type="button"
+                                    disabled={deletingUnitId === unit.id}
+                                    onClick={async () => {
+                                      setDeletingUnitId(unit.id);
+                                      try {
+                                        await onDeleteUnit(unit.id);
+                                        setConfirmDeleteUnitId(null);
+                                      } finally {
+                                        setDeletingUnitId(null);
+                                      }
+                                    }}
+                                    className="px-2.5 py-1.5 rounded-xl bg-status-agotado text-white text-[10px] font-display font-bold uppercase disabled:opacity-50"
+                                  >
+                                    {deletingUnitId === unit.id
+                                      ? '...'
+                                      : 'Confirmar'}
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setConfirmDeleteUnitId(unit.id)
+                                    }
+                                    aria-label="Eliminar prenda"
+                                    title="Eliminar prenda"
+                                    className="p-2 rounded-xl bg-bg-primary border border-border-subtle text-text-secondary hover:text-status-agotado-text hover:border-status-agotado/40 transition-colors"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )
+                              )}
                             </div>
                           </div>
                         );

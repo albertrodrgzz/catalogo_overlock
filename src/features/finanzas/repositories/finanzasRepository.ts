@@ -15,6 +15,10 @@ import type {
   RegisterPaymentInput,
   RegisterSaleInput,
   UnitStatus,
+  UpdateCustomerInput,
+  UpdateInventoryUnitInput,
+  UpdatePaymentInput,
+  UpdateSaleInput,
 } from '../domain/types';
 import {
   buildLocalSalesLedger,
@@ -353,6 +357,44 @@ async function decrementLocalCatalogMirror(
   return true;
 }
 
+async function recomputeUnitStatusInsideTx(
+  saleId: string,
+  unitId: string,
+  now: string
+): Promise<{ unitStatus: UnitStatus; statusChanged: boolean }> {
+  const [sale, unit, salePayments] = await Promise.all([
+    finanzasDb.sales.get(saleId),
+    finanzasDb.inventory_units.get(unitId),
+    finanzasDb.payments.where('sale_id').equals(saleId).toArray(),
+  ]);
+
+  if (!sale || !unit) {
+    return { unitStatus: unit?.status ?? 'en_cuotas', statusChanged: false };
+  }
+
+  const totalPaid = salePayments.reduce(
+    (sum, p) => sum + (Number(p.amount_bcv) || 0),
+    0
+  );
+  const pending = Number((sale.total_price_bcv - totalPaid).toFixed(2));
+  const nextStatus: UnitStatus =
+    pending <= 0
+      ? 'pagada'
+      : unit.status === 'apartada'
+        ? 'apartada'
+        : 'en_cuotas';
+
+  if (nextStatus !== unit.status) {
+    await finanzasDb.inventory_units.update(unitId, {
+      status: nextStatus,
+      updated_at: now,
+    });
+    return { unitStatus: nextStatus, statusChanged: true };
+  }
+
+  return { unitStatus: nextStatus, statusChanged: false };
+}
+
 export const finanzasRepository = {
   async getSnapshot(): Promise<FinanzasSnapshot> {
     if (isMockMode || !supabase) {
@@ -648,6 +690,249 @@ export const finanzasRepository = {
 
     await flushSyncQueue();
     return { isSettled };
+  },
+
+  async updatePayment(
+    paymentId: string,
+    updates: UpdatePaymentInput,
+    saleId: string,
+    unitId: string
+  ): Promise<{ unitStatus: UnitStatus }> {
+    if (updates.amount_bcv !== undefined && updates.amount_bcv <= 0) {
+      throw new Error('El monto del abono debe ser mayor a 0.');
+    }
+    if (updates.bcv_rate_used !== undefined && updates.bcv_rate_used <= 0) {
+      throw new Error('La tasa BCV debe ser mayor a 0.');
+    }
+
+    const now = new Date().toISOString();
+    let result = { unitStatus: 'en_cuotas' as UnitStatus, statusChanged: false };
+
+    await finanzasDb.transaction(
+      'rw',
+      [finanzasDb.payments, finanzasDb.sales, finanzasDb.inventory_units],
+      async () => {
+        await finanzasDb.payments.update(paymentId, updates);
+        result = await recomputeUnitStatusInsideTx(saleId, unitId, now);
+      }
+    );
+
+    await enqueueSyncItem('payments', 'update', {
+      id: paymentId,
+      updates,
+    });
+    if (result.statusChanged) {
+      await enqueueSyncItem('inventory_units', 'update', {
+        id: unitId,
+        updates: { status: result.unitStatus },
+      });
+    }
+
+    await flushSyncQueue();
+    return { unitStatus: result.unitStatus };
+  },
+
+  async deletePayment(
+    paymentId: string,
+    saleId: string,
+    unitId: string
+  ): Promise<{ unitStatus: UnitStatus }> {
+    const now = new Date().toISOString();
+    let result = { unitStatus: 'en_cuotas' as UnitStatus, statusChanged: false };
+
+    await finanzasDb.transaction(
+      'rw',
+      [finanzasDb.payments, finanzasDb.sales, finanzasDb.inventory_units],
+      async () => {
+        await finanzasDb.payments.delete(paymentId);
+        result = await recomputeUnitStatusInsideTx(saleId, unitId, now);
+      }
+    );
+
+    await enqueueSyncItem('payments', 'delete', { id: paymentId });
+    if (result.statusChanged) {
+      await enqueueSyncItem('inventory_units', 'update', {
+        id: unitId,
+        updates: { status: result.unitStatus },
+      });
+    }
+
+    await flushSyncQueue();
+    return { unitStatus: result.unitStatus };
+  },
+
+  async updateSale(
+    saleId: string,
+    updates: UpdateSaleInput,
+    unitId: string
+  ): Promise<{ unitStatus: UnitStatus }> {
+    if (updates.total_price_bcv !== undefined && updates.total_price_bcv <= 0) {
+      throw new Error('El precio total de venta debe ser mayor a 0.');
+    }
+
+    const now = new Date().toISOString();
+    let result = { unitStatus: 'en_cuotas' as UnitStatus, statusChanged: false };
+
+    await finanzasDb.transaction(
+      'rw',
+      [finanzasDb.sales, finanzasDb.payments, finanzasDb.inventory_units],
+      async () => {
+        await finanzasDb.sales.update(saleId, {
+          ...updates,
+          updated_at: now,
+        });
+        result = await recomputeUnitStatusInsideTx(saleId, unitId, now);
+      }
+    );
+
+    await enqueueSyncItem('sales', 'update', {
+      id: saleId,
+      updates,
+    });
+    if (result.statusChanged) {
+      await enqueueSyncItem('inventory_units', 'update', {
+        id: unitId,
+        updates: { status: result.unitStatus },
+      });
+    }
+
+    await flushSyncQueue();
+    return { unitStatus: result.unitStatus };
+  },
+
+  async cancelSale(saleId: string, unitId: string): Promise<void> {
+    const now = new Date().toISOString();
+    const salePayments = await finanzasDb.payments
+      .where('sale_id')
+      .equals(saleId)
+      .toArray();
+
+    await finanzasDb.transaction(
+      'rw',
+      [finanzasDb.payments, finanzasDb.sales, finanzasDb.inventory_units],
+      async () => {
+        if (salePayments.length > 0) {
+          await finanzasDb.payments.bulkDelete(salePayments.map((p) => p.id));
+        }
+        await finanzasDb.sales.delete(saleId);
+        await finanzasDb.inventory_units.update(unitId, {
+          status: 'disponible',
+          updated_at: now,
+        });
+      }
+    );
+
+    // Orden causal estricto para respetar FKs (payments -> sales -> inventory_units)
+    for (const payment of salePayments) {
+      await enqueueSyncItem('payments', 'delete', { id: payment.id });
+    }
+    await enqueueSyncItem('sales', 'delete', { id: saleId });
+    await enqueueSyncItem('inventory_units', 'update', {
+      id: unitId,
+      updates: { status: 'disponible' },
+    });
+
+    await flushSyncQueue();
+  },
+
+  async updateCustomer(
+    customerId: string,
+    updates: UpdateCustomerInput
+  ): Promise<void> {
+    const cleanUpdates: UpdateCustomerInput = { ...updates };
+
+    if (cleanUpdates.full_name !== undefined) {
+      const normalized = cleanUpdates.full_name.trim().replace(/\s+/g, ' ');
+      if (!normalized) {
+        throw new Error('El nombre del cliente no puede estar vacío.');
+      }
+      const allCustomers = await finanzasDb.customers.toArray();
+      const duplicate = allCustomers.find(
+        (c) =>
+          c.id !== customerId &&
+          c.full_name.toLowerCase() === normalized.toLowerCase()
+      );
+      if (duplicate) {
+        throw new Error(
+          `Ya existe otro cliente llamado "${duplicate.full_name}".`
+        );
+      }
+      cleanUpdates.full_name = normalized;
+    }
+
+    if (cleanUpdates.phone_whatsapp !== undefined) {
+      cleanUpdates.phone_whatsapp = cleanUpdates.phone_whatsapp.trim();
+    }
+    if (cleanUpdates.notes !== undefined) {
+      cleanUpdates.notes = cleanUpdates.notes.trim();
+    }
+
+    await finanzasDb.customers.update(customerId, cleanUpdates);
+    await enqueueSyncItem('customers', 'update', {
+      id: customerId,
+      updates: cleanUpdates,
+    });
+    await flushSyncQueue();
+  },
+
+  async updateInventoryUnit(
+    unitId: string,
+    updates: UpdateInventoryUnitInput
+  ): Promise<void> {
+    const cleanUpdates: UpdateInventoryUnitInput = { ...updates };
+
+    if (cleanUpdates.model_name !== undefined) {
+      const trimmed = cleanUpdates.model_name.trim();
+      if (!trimmed) {
+        throw new Error('El modelo de la prenda no puede estar vacío.');
+      }
+      cleanUpdates.model_name = trimmed;
+    }
+    if (cleanUpdates.size !== undefined) {
+      cleanUpdates.size = cleanUpdates.size.trim().toUpperCase();
+    }
+    if (cleanUpdates.color !== undefined) {
+      cleanUpdates.color = cleanUpdates.color.trim();
+    }
+    if (
+      cleanUpdates.unit_cost_bcv !== undefined &&
+      cleanUpdates.unit_cost_bcv < 0
+    ) {
+      throw new Error('El costo unitario no puede ser negativo.');
+    }
+    if (
+      cleanUpdates.list_price_bcv !== undefined &&
+      cleanUpdates.list_price_bcv < 0
+    ) {
+      throw new Error('El precio de lista no puede ser negativo.');
+    }
+
+    const now = new Date().toISOString();
+    await finanzasDb.inventory_units.update(unitId, {
+      ...cleanUpdates,
+      updated_at: now,
+    });
+    await enqueueSyncItem('inventory_units', 'update', {
+      id: unitId,
+      updates: cleanUpdates,
+    });
+    await flushSyncQueue();
+  },
+
+  async deleteInventoryUnit(unitId: string): Promise<void> {
+    const activeSale = await finanzasDb.sales
+      .where('unit_id')
+      .equals(unitId)
+      .first();
+    if (activeSale) {
+      throw new Error(
+        'No se puede eliminar una prenda con venta registrada. Anula la venta primero.'
+      );
+    }
+
+    await finanzasDb.inventory_units.delete(unitId);
+    await enqueueSyncItem('inventory_units', 'delete', { id: unitId });
+    await flushSyncQueue();
   },
 
   async syncNow(): Promise<{

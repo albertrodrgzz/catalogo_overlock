@@ -224,3 +224,37 @@ export interface FinanzasSnapshot {
   payments: PaymentRecord[];
   catalogProducts: CatalogProductSummary[];
 }
+
+export interface UpdatePaymentInput {
+  amount_bcv?: number;
+  amount_bs?: number;
+  bcv_rate_used?: number;
+  payment_date?: string;
+  method?: PaymentMethod;
+  notes?: string;
+}
+
+export interface UpdateSaleInput {
+  customer_id?: string;
+  total_price_bcv?: number;
+  payment_mode?: PaymentMode;
+  installment_count?: number;
+  installment_amount_bcv?: number | null;
+  next_due_date?: string | null;
+}
+
+export interface UpdateCustomerInput {
+  full_name?: string;
+  phone_whatsapp?: string;
+  credit_limit_bcv?: number;
+  notes?: string;
+}
+
+export interface UpdateInventoryUnitInput {
+  product_id?: string | null;
+  model_name?: string;
+  size?: string;
+  color?: string;
+  unit_cost_bcv?: number;
+  list_price_bcv?: number;
+}

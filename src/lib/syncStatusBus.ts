@@ -5,6 +5,7 @@
 
 export interface SyncStatusState {
   pendingCount: number;
+  failedCount: number;
   syncing: boolean;
   lastSyncedAt: string | null;
   lastError: string | null;
@@ -16,6 +17,7 @@ export const TRIGGER_SYNC_EVENT = 'overlock:finanzas-trigger-sync';
 
 const DEFAULT_STATE: SyncStatusState = {
   pendingCount: 0,
+  failedCount: 0,
   syncing: false,
   lastSyncedAt: null,
   lastError: null,
@@ -29,6 +31,7 @@ export function readSyncStatus(): SyncStatusState {
     const parsed = JSON.parse(raw) as Partial<SyncStatusState>;
     return {
       pendingCount: Number(parsed.pendingCount) || 0,
+      failedCount: Number(parsed.failedCount) || 0,
       syncing: Boolean(parsed.syncing),
       lastSyncedAt: parsed.lastSyncedAt ?? null,
       lastError: parsed.lastError ?? null,
