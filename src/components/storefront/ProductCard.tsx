@@ -3,7 +3,6 @@ import { memo } from 'react';
 import { isProductSoldOut } from '../../services/catalogService';
 import type { Product, SizeKey, StoreConfig } from '../../types';
 import { formatPriceBcv } from '../../utils/formatters';
-import { getScarcityLabel } from '../../utils/stock';
 
 interface ProductCardProps {
   product: Product;
@@ -26,7 +25,6 @@ export const ProductCard = memo(function ProductCard({
   onSelectProduct,
 }: ProductCardProps) {
   const soldOut = isProductSoldOut(product);
-  const scarcityLabel = getScarcityLabel(product);
   const isFeaturedCampaign =
     Boolean(storeConfig?.campaign_mode) &&
     Boolean(storeConfig?.featured_collection_id) &&
@@ -42,7 +40,6 @@ export const ProductCard = memo(function ProductCard({
         .join(' · ');
 
   const showCampaignBadge = isFeaturedCampaign && !soldOut;
-  const showLastUnitBadge = scarcityLabel === 'Última unidad' && !soldOut;
 
   return (
     <article
@@ -72,7 +69,7 @@ export const ProductCard = memo(function ProductCard({
           }`}
         />
 
-        {(soldOut || showCampaignBadge || showLastUnitBadge) && (
+        {(soldOut || showCampaignBadge) && (
           <div className="absolute top-2 left-2 flex flex-col items-start gap-1 pointer-events-none max-w-[calc(100%-1rem)]">
             {soldOut && (
               <span className="px-2.5 py-0.5 rounded-full bg-[#1C1010] border border-status-agotado/65 text-status-agotado-text font-display font-bold uppercase tracking-wider text-[10px] shadow-sm">
@@ -83,12 +80,6 @@ export const ProductCard = memo(function ProductCard({
             {showCampaignBadge && (
               <span className="px-2 py-0.5 rounded-full bg-[#0A0A0A]/90 border border-accent-sand/35 text-accent-sand font-display font-semibold uppercase tracking-wider text-[10px] text-center">
                 CAMPAÑA
-              </span>
-            )}
-
-            {showLastUnitBadge && (
-              <span className="px-2 py-0.5 rounded-full bg-red-950/85 text-red-200 border border-red-500/40 font-display font-semibold uppercase tracking-wider text-[10px]">
-                ÚLTIMA UNIDAD
               </span>
             )}
           </div>

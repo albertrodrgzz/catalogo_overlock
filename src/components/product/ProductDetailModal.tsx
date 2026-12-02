@@ -26,7 +26,6 @@ import {
 } from '../../types';
 import { formatPriceBcv } from '../../utils/formatters';
 import { IOS_EASE } from '../../utils/motion';
-import { getScarcityLabel } from '../../utils/stock';
 import { buildRestockWhatsappUrl } from '../../utils/whatsapp';
 import { ImageZoomLightbox } from './ImageZoomLightbox';
 import { QualityEducationRow } from './QualityEducationRow';
@@ -88,7 +87,6 @@ export function ProductDetailModal({
   useModalBackHandler(Boolean(product), onClose);
 
   const soldOut = product ? isProductSoldOut(product) : false;
-  const scarcityLabel = product ? getScarcityLabel(product) : null;
   const isBasePreorder = Boolean(
     product && (product.modality === 'bajo_pedido' || soldOut || forcePreorder)
   );
@@ -578,13 +576,6 @@ export function ProductDetailModal({
                   ) : (
                     <span className="px-2 py-0.5 rounded-md bg-accent-sand text-accent-ink font-display font-bold uppercase tracking-wider text-[10px]">
                       Bajo Pedido • 50% Abono
-                    </span>
-                  )}
-
-                  {scarcityLabel && !soldOut && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-status-pedido-bg border border-accent-sand/35 text-accent-sand font-display font-bold uppercase tracking-wider text-[10px]">
-                      <span className="w-1.5 h-1.5 rounded-full bg-accent-sand shrink-0" />
-                      <span>{scarcityLabel}</span>
                     </span>
                   )}
 
