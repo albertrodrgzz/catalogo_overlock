@@ -49,6 +49,12 @@ const AdminConfigPage = lazy(() =>
   }))
 );
 
+const AdminFinanzasPage = lazy(() =>
+  import('./features/finanzas/FinanzasPage').then((m) => ({
+    default: m.FinanzasPage,
+  }))
+);
+
 function AdminFallback() {
   return (
     <div className="min-h-screen bg-bg-primary text-text-primary flex items-center justify-center p-6">
@@ -84,6 +90,14 @@ export function App() {
                           element={<AdminCollectionsPage />}
                         />
                         <Route path="config" element={<AdminConfigPage />} />
+                        <Route
+                          path="finanzas"
+                          element={
+                            <Suspense fallback={<AdminFallback />}>
+                              <AdminFinanzasPage />
+                            </Suspense>
+                          }
+                        />
                       </Route>
                     </Route>
 

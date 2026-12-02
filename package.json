@@ -12,6 +12,7 @@
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",
     "browser-image-compression": "^2.0.2",
+    "dexie": "^4.4.7",
     "framer-motion": "^14.14.0",
     "lucide-react": "^1.81.0",
     "react": "^19.3.1",

@@ -3,26 +3,43 @@ import {
   BarChart3,
   ExternalLink,
   FolderKanban,
+  Landmark,
   LogOut,
   Package,
+  RefreshCw,
   Settings,
 } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useAdminIdleTimeout } from '../../hooks/useAdminIdleTimeout';
 import { isMockMode } from '../../lib/supabase';
+import {
+  readSyncStatus,
+  requestManualSync,
+  SYNC_STATUS_EVENT,
+  type SyncStatusState,
+} from '../../lib/syncStatusBus';
 import { IOS_EASE } from '../../utils/motion';
 
 const ADMIN_TABS = [
-  { to: '/admin', label: 'Resumen', icon: BarChart3, end: true },
-  { to: '/admin/productos', label: 'Productos', icon: Package, end: false },
+  { to: '/admin', label: 'Resumen', mobileLabel: 'Resumen', icon: BarChart3, end: true },
+  { to: '/admin/productos', label: 'Productos', mobileLabel: 'Productos', icon: Package, end: false },
   {
     to: '/admin/colecciones',
     label: 'Colecciones',
+    mobileLabel: 'Colecciones',
     icon: FolderKanban,
     end: false,
   },
-  { to: '/admin/config', label: 'Config', icon: Settings, end: false },
+  {
+    to: '/admin/finanzas',
+    label: 'Finanzas / ERP',
+    mobileLabel: 'Finanzas',
+    icon: Landmark,
+    end: false,
+  },
+  { to: '/admin/config', label: 'Config', mobileLabel: 'Config', icon: Settings, end: false },
 ] as const;
 
 export function AdminLayout() {
@@ -31,10 +48,73 @@ export function AdminLayout() {
   const location = useLocation();
   useAdminIdleTimeout();
 
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+  const [syncState, setSyncState] = useState<SyncStatusState>(() =>
+    readSyncStatus()
+  );
+
+  const runOutboxSync = useCallback(async () => {
+    try {
+      const { flushSyncQueue } = await import(
+        '../../features/finanzas/offline/syncEngine'
+      );
+      await flushSyncQueue();
+      requestManualSync();
+    } catch {
+      // Silencioso si no hay red
+    }
+  }, []);
+
+  useEffect(() => {
+    const handleOnline = () => {
+      setIsOnline(true);
+      if (readSyncStatus().pendingCount > 0) {
+        void runOutboxSync();
+      }
+    };
+    const handleOffline = () => {
+      setIsOnline(false);
+    };
+    const handleSyncUpdate = (event: Event) => {
+      const custom = event as CustomEvent<SyncStatusState>;
+      if (custom.detail) {
+        setSyncState(custom.detail);
+      } else {
+        setSyncState(readSyncStatus());
+      }
+    };
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    window.addEventListener(SYNC_STATUS_EVENT, handleSyncUpdate);
+
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+      window.removeEventListener(SYNC_STATUS_EVENT, handleSyncUpdate);
+    };
+  }, [runOutboxSync]);
+
   const handleSignOut = async () => {
     await signOut();
     navigate('/admin/login', { replace: true });
   };
+
+  const hasPending = syncState.pendingCount > 0;
+  const isAmberState = !isOnline || hasPending;
+  const syncLabel = !isOnline
+    ? `Sin conexión (${syncState.pendingCount} ${
+        syncState.pendingCount === 1 ? 'cambio pendiente' : 'cambios pendientes'
+      })`
+    : syncState.syncing
+      ? 'Sincronizando...'
+      : hasPending
+        ? `${syncState.pendingCount} ${
+            syncState.pendingCount === 1 ? 'pendiente' : 'pendientes'
+          }`
+        : 'Sincronizado';
 
   return (
     <div className="relative z-10 min-h-screen bg-transparent text-text-primary flex flex-col md:flex-row">
@@ -105,13 +185,42 @@ export function AdminLayout() {
           </div>
 
           <div className="flex items-center gap-2">
+            {/* Indicador discreto de sincronización offline */}
+            <div className="inline-flex items-center gap-1.5 min-h-[34px] px-2.5 py-1 rounded-xl bg-bg-surface border border-border-subtle text-[11px]">
+              <span
+                className={`w-2 h-2 rounded-full shrink-0 ${
+                  isAmberState
+                    ? 'bg-amber-400 animate-pulse'
+                    : 'bg-status-inmediata-text'
+                }`}
+              />
+              <span className="text-text-secondary font-medium truncate max-w-[165px] sm:max-w-none tabular-nums-data">
+                {syncLabel}
+              </span>
+              {(hasPending || !isOnline) && (
+                <button
+                  type="button"
+                  onClick={() => void runOutboxSync()}
+                  disabled={!isOnline || syncState.syncing}
+                  title="Sincronizar ahora"
+                  aria-label="Sincronizar ahora"
+                  className="ml-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-accent-sand/15 border border-accent-sand/35 text-[10px] font-display font-bold uppercase tracking-wider text-accent-sand hover:bg-accent-sand hover:text-accent-ink disabled:opacity-40 transition-colors"
+                >
+                  <RefreshCw
+                    className={`w-3 h-3 ${syncState.syncing ? 'animate-spin' : ''}`}
+                  />
+                  <span className="hidden sm:inline">Sincronizar ahora</span>
+                </button>
+              )}
+            </div>
+
             <a
               href="/"
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-xl bg-bg-surface border border-border-subtle text-xs font-medium text-text-secondary hover:text-text-primary hover:border-[#D8C7B2]/40 transition-all duration-200"
             >
-              <span>Ver tienda</span>
+              <span className="hidden sm:inline">Ver tienda</span>
               <ExternalLink className="w-3.5 h-3.5" />
             </a>
 
@@ -141,7 +250,7 @@ export function AdminLayout() {
       {/* Navegación inferior fija en móvil */}
       <nav
         aria-label="Navegación móvil administrativa"
-        className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-border-subtle bg-bg-primary/95 backdrop-blur-md grid grid-cols-4"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-border-subtle bg-bg-primary/95 backdrop-blur-md grid grid-cols-5"
       >
         {ADMIN_TABS.map((tab) => {
           const Icon = tab.icon;
@@ -157,7 +266,7 @@ export function AdminLayout() {
               }
             >
               <Icon className="w-4 h-4" />
-              <span>{tab.label}</span>
+              <span className="truncate max-w-full px-0.5">{tab.mobileLabel}</span>
             </NavLink>
           );
         })}

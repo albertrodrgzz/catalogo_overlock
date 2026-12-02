@@ -1,0 +1,392 @@
+import type {
+  ConcentrationAlert,
+  Customer,
+  CustomerRiskSummary,
+  DebtorSummary,
+  ExecutiveKpis,
+  InventoryUnit,
+  SalesLedgerRow,
+} from './types';
+
+export interface BatchCostCalculationInput {
+  totalUsdt: number;
+  binanceRate: number;
+  bcvRate: number;
+  shippingBs: number;
+  totalUnits: number;
+}
+
+export interface BatchCostBreakdown {
+  capitalBs: number;
+  totalInvestedBs: number;
+  totalEquivalentBcv: number;
+  unitCostBcv: number;
+  isValid: boolean;
+}
+
+function round2(value: number): number {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+/**
+ * Replica exactamente la fórmula de la columna generada `batches.unit_cost_bcv`:
+ *   ROUND((((total_usdt * binance_rate) + shipping_bs) / bcv_rate) / total_units, 2)
+ */
+export function calculateBatchCost(
+  input: BatchCostCalculationInput
+): BatchCostBreakdown {
+  const { totalUsdt, binanceRate, bcvRate, shippingBs, totalUnits } = input;
+
+  if (
+    !Number.isFinite(totalUsdt) ||
+    !Number.isFinite(binanceRate) ||
+    !Number.isFinite(bcvRate) ||
+    !Number.isFinite(shippingBs) ||
+    !Number.isFinite(totalUnits) ||
+    totalUsdt < 0 ||
+    binanceRate <= 0 ||
+    bcvRate <= 0 ||
+    shippingBs < 0 ||
+    totalUnits <= 0
+  ) {
+    return {
+      capitalBs: 0,
+      totalInvestedBs: 0,
+      totalEquivalentBcv: 0,
+      unitCostBcv: 0,
+      isValid: false,
+    };
+  }
+
+  const capitalBs = round2(totalUsdt * binanceRate);
+  const totalInvestedBs = round2(totalUsdt * binanceRate + shippingBs);
+  const totalEquivalentBcv = round2(totalInvestedBs / bcvRate);
+  const unitCostBcv = round2(totalInvestedBs / bcvRate / totalUnits);
+
+  return {
+    capitalBs,
+    totalInvestedBs,
+    totalEquivalentBcv,
+    unitCostBcv,
+    isValid: true,
+  };
+}
+
+export function formatUsd(amount: number): string {
+  const safe = Number.isFinite(amount) ? amount : 0;
+  return `$${safe.toFixed(2)} BCV`;
+}
+
+export function formatBs(amount: number): string {
+  const safe = Number.isFinite(amount) ? amount : 0;
+  return `Bs. ${safe.toLocaleString('es-VE', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+export function formatShortDate(isoDate: string | null): string {
+  if (!isoDate) return 'Sin fecha';
+  const parts = isoDate.split('-');
+  if (parts.length !== 3) return isoDate;
+  return `${parts[2]}/${parts[1]}/${parts[0]}`;
+}
+
+function toIsoDateOnly(d: Date): string {
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+/**
+ * Calcula los 4 KPIs ejecutivos y alertas de concentración (>30%) a partir de `v_sales_ledger`
+ * e `inventory_units`.
+ */
+export function calculateExecutiveKpis(
+  ledger: SalesLedgerRow[],
+  units: InventoryUnit[],
+  dailyBcvRate: number,
+  referenceDate: Date = new Date()
+): ExecutiveKpis {
+  const safeRate =
+    Number.isFinite(dailyBcvRate) && dailyBcvRate > 0 ? dailyBcvRate : 1;
+
+  const todayIso = toIsoDateOnly(referenceDate);
+  const fortnightDate = new Date(referenceDate);
+  fortnightDate.setDate(fortnightDate.getDate() + 15);
+  const fortnightIso = toIsoDateOnly(fortnightDate);
+
+  let receivablesTotalBcv = 0;
+  let openSalesCount = 0;
+  let overdueBcv = 0;
+  let overdueUnitsCount = 0;
+  const overdueCustomerIds = new Set<string>();
+
+  let nextFortnightDueBcv = 0;
+  let nextFortnightUnitsCount = 0;
+
+  let realizedProfitBcv = 0;
+  let paidSalesCount = 0;
+
+  const debtorMap = new Map<string, DebtorSummary>();
+
+  for (const row of ledger) {
+    const pending = Math.max(0, Number(row.pending_bcv) || 0);
+    const isPaid = row.collection_status === 'pagado' || pending <= 0;
+
+    if (isPaid) {
+      realizedProfitBcv += Number(row.net_profit_bcv) || 0;
+      paidSalesCount += 1;
+      continue;
+    }
+
+    openSalesCount += 1;
+    receivablesTotalBcv += pending;
+
+    const isOverdue = row.collection_status === 'atrasado';
+    if (isOverdue) {
+      overdueBcv += pending;
+      overdueUnitsCount += 1;
+      overdueCustomerIds.add(row.customer_id);
+    }
+
+    // Cobros próxima quincena: cuotas/saldos abiertos cuyo próximo cobro vence entre hoy y +15 días
+    if (
+      row.next_due_date &&
+      row.next_due_date >= todayIso &&
+      row.next_due_date <= fortnightIso
+    ) {
+      nextFortnightDueBcv += Math.max(0, Number(row.amount_due_next) || 0);
+      nextFortnightUnitsCount += 1;
+    }
+
+    const existing = debtorMap.get(row.customer_id);
+    if (!existing) {
+      debtorMap.set(row.customer_id, {
+        customerId: row.customer_id,
+        customerName: row.customer_name,
+        customerPhone: row.customer_phone,
+        unitsCount: 1,
+        overdueUnitsCount: isOverdue ? 1 : 0,
+        pendingBcv: pending,
+        overdueBcv: isOverdue ? pending : 0,
+        sharePct: 0,
+        nearestDueDate: row.next_due_date,
+      });
+    } else {
+      existing.unitsCount += 1;
+      existing.pendingBcv += pending;
+      if (isOverdue) {
+        existing.overdueUnitsCount += 1;
+        existing.overdueBcv += pending;
+      }
+      if (
+        row.next_due_date &&
+        (!existing.nearestDueDate || row.next_due_date < existing.nearestDueDate)
+      ) {
+        existing.nearestDueDate = row.next_due_date;
+      }
+    }
+  }
+
+  let projectedStockProfitBcv = 0;
+  let availableUnitsCount = 0;
+  for (const unit of units) {
+    if (unit.status === 'disponible') {
+      availableUnitsCount += 1;
+      projectedStockProfitBcv +=
+        (Number(unit.list_price_bcv) || 0) - (Number(unit.unit_cost_bcv) || 0);
+    }
+  }
+
+  const roundedReceivables = round2(receivablesTotalBcv);
+  const debtors: DebtorSummary[] = [];
+  const concentrationAlerts: ConcentrationAlert[] = [];
+
+  for (const debtor of debtorMap.values()) {
+    const roundedPending = round2(debtor.pendingBcv);
+    const sharePct =
+      roundedReceivables > 0
+        ? round2((roundedPending / roundedReceivables) * 100)
+        : 0;
+
+    debtors.push({
+      ...debtor,
+      pendingBcv: roundedPending,
+      overdueBcv: round2(debtor.overdueBcv),
+      sharePct,
+    });
+
+    if (sharePct > 30) {
+      concentrationAlerts.push({
+        customerId: debtor.customerId,
+        customerName: debtor.customerName,
+        amountBcv: roundedPending,
+        sharePct,
+      });
+    }
+  }
+
+  debtors.sort((a, b) => b.pendingBcv - a.pendingBcv);
+  concentrationAlerts.sort((a, b) => b.sharePct - a.sharePct);
+
+  return {
+    receivablesTotalBcv: roundedReceivables,
+    receivablesTotalBs: round2(roundedReceivables * safeRate),
+    openSalesCount,
+    overdueBcv: round2(overdueBcv),
+    overdueCustomersCount: overdueCustomerIds.size,
+    overdueUnitsCount,
+    nextFortnightDueBcv: round2(nextFortnightDueBcv),
+    nextFortnightUnitsCount,
+    realizedProfitBcv: round2(realizedProfitBcv),
+    paidSalesCount,
+    projectedStockProfitBcv: round2(projectedStockProfitBcv),
+    availableUnitsCount,
+    concentrationAlerts,
+    debtors,
+  };
+}
+
+function normalizeWhatsappPhone(rawPhone: string): string {
+  const digits = rawPhone.replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('0') && digits.length === 11) {
+    return `58${digits.slice(1)}`;
+  }
+  return digits;
+}
+
+export function buildCollectionWhatsappUrl(params: {
+  customerName: string;
+  customerPhone: string;
+  modelName: string;
+  pendingBcv: number;
+  dailyBcvRate: number;
+}): string {
+  const safePending = Math.max(0, Number(params.pendingBcv) || 0);
+  const safeRate =
+    Number.isFinite(params.dailyBcvRate) && params.dailyBcvRate > 0
+      ? params.dailyBcvRate
+      : 1;
+  const amountBs = round2(safePending * safeRate);
+
+  const lines = [
+    `Hola ${params.customerName}, te escribimos de OVERLOCK para recordarte tu saldo pendiente por *${params.modelName}*:`,
+    `• Pendiente: ${formatUsd(safePending)}`,
+    `• Equivalente hoy: ${formatBs(amountBs)} (Tasa BCV ${safeRate.toFixed(2)})`,
+    '',
+    '¡Gracias por tu preferencia!',
+  ];
+
+  const cleanPhone = normalizeWhatsappPhone(params.customerPhone);
+  const encoded = encodeURIComponent(lines.join('\n'));
+  return cleanPhone
+    ? `https://wa.me/${cleanPhone}?text=${encoded}`
+    : `https://wa.me/?text=${encoded}`;
+}
+
+export function buildCustomerRiskList(
+  customers: Customer[],
+  ledger: SalesLedgerRow[]
+): CustomerRiskSummary[] {
+  const map = new Map<string, CustomerRiskSummary>();
+
+  for (const customer of customers) {
+    map.set(customer.id, {
+      customerId: customer.id,
+      customerName: customer.full_name,
+      customerPhone: customer.phone_whatsapp,
+      creditLimitBcv: Number(customer.credit_limit_bcv) || 0,
+      totalUnitsCount: 0,
+      paidUnitsCount: 0,
+      openUnitsCount: 0,
+      overdueUnitsCount: 0,
+      overdueDebtBcv: 0,
+      upcomingDebtBcv: 0,
+      totalDebtBcv: 0,
+      sharePct: 0,
+      hasOverdue: false,
+      nearestDueDate: null,
+    });
+  }
+
+  let portfolioTotal = 0;
+
+  for (const row of ledger) {
+    let summary = map.get(row.customer_id);
+    if (!summary) {
+      summary = {
+        customerId: row.customer_id,
+        customerName: row.customer_name,
+        customerPhone: row.customer_phone,
+        creditLimitBcv: 0,
+        totalUnitsCount: 0,
+        paidUnitsCount: 0,
+        openUnitsCount: 0,
+        overdueUnitsCount: 0,
+        overdueDebtBcv: 0,
+        upcomingDebtBcv: 0,
+        totalDebtBcv: 0,
+        sharePct: 0,
+        hasOverdue: false,
+        nearestDueDate: null,
+      };
+      map.set(row.customer_id, summary);
+    }
+
+    summary.totalUnitsCount += 1;
+    const pending = Math.max(0, Number(row.pending_bcv) || 0);
+    const isPaid = row.collection_status === 'pagado' || pending <= 0;
+
+    if (isPaid) {
+      summary.paidUnitsCount += 1;
+      continue;
+    }
+
+    summary.openUnitsCount += 1;
+    summary.totalDebtBcv += pending;
+    portfolioTotal += pending;
+
+    if (row.collection_status === 'atrasado') {
+      summary.overdueUnitsCount += 1;
+      summary.overdueDebtBcv += pending;
+      summary.hasOverdue = true;
+    } else {
+      summary.upcomingDebtBcv += pending;
+    }
+
+    if (
+      row.next_due_date &&
+      (!summary.nearestDueDate || row.next_due_date < summary.nearestDueDate)
+    ) {
+      summary.nearestDueDate = row.next_due_date;
+    }
+  }
+
+  const roundedPortfolio = round2(portfolioTotal);
+  const result: CustomerRiskSummary[] = [];
+
+  for (const entry of map.values()) {
+    const totalDebt = round2(entry.totalDebtBcv);
+    result.push({
+      ...entry,
+      overdueDebtBcv: round2(entry.overdueDebtBcv),
+      upcomingDebtBcv: round2(entry.upcomingDebtBcv),
+      totalDebtBcv: totalDebt,
+      sharePct:
+        roundedPortfolio > 0
+          ? round2((totalDebt / roundedPortfolio) * 100)
+          : 0,
+    });
+  }
+
+  result.sort((a, b) => {
+    if (a.hasOverdue !== b.hasOverdue) return a.hasOverdue ? -1 : 1;
+    if (b.totalDebtBcv !== a.totalDebtBcv) return b.totalDebtBcv - a.totalDebtBcv;
+    return b.totalUnitsCount - a.totalUnitsCount;
+  });
+
+  return result;
+}
