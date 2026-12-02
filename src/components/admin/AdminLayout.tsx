@@ -5,14 +5,17 @@ import {
   ExternalLink,
   FolderKanban,
   Landmark,
+  Lock,
   LogOut,
   Package,
   RefreshCw,
   Settings,
+  ShieldCheck,
   Trash2,
+  X,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useAdminIdleTimeout } from '../../hooks/useAdminIdleTimeout';
 import { isMockMode } from '../../lib/supabase';
@@ -23,6 +26,10 @@ import {
   type SyncStatusState,
 } from '../../lib/syncStatusBus';
 import { IOS_EASE } from '../../utils/motion';
+import {
+  hasAppLockConfigured,
+  LOCK_BANNER_DISMISSED_KEY,
+} from './appLockService';
 
 const ADMIN_TABS = [
   { to: '/admin', label: 'Resumen', mobileLabel: 'Resumen', icon: BarChart3, end: true },
@@ -45,7 +52,7 @@ const ADMIN_TABS = [
 ] as const;
 
 export function AdminLayout() {
-  const { user, signOut } = useAuth();
+  const { user, signOut, lockApp } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   useAdminIdleTimeout();
@@ -57,6 +64,14 @@ export function AdminLayout() {
     readSyncStatus()
   );
   const [showErrorMenu, setShowErrorMenu] = useState(false);
+  const [bannerDismissed, setBannerDismissed] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(LOCK_BANNER_DISMISSED_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const appLockEnabled = hasAppLockConfigured();
 
   const runOutboxSync = useCallback(async () => {
     try {
@@ -294,6 +309,20 @@ export function AdminLayout() {
               )}
             </div>
 
+            {/* Botón rápido Bloquear ahora */}
+            {appLockEnabled && (
+              <button
+                type="button"
+                onClick={lockApp}
+                title="Bloquear ahora"
+                aria-label="Bloquear ahora"
+                className="inline-flex items-center gap-1.5 min-h-[34px] px-2.5 py-1 rounded-xl bg-bg-surface border border-border-subtle text-xs font-medium text-text-secondary hover:text-accent-sand hover:border-accent-sand/40 transition-colors"
+              >
+                <Lock className="w-3.5 h-3.5" />
+                <span className="hidden lg:inline">Bloquear</span>
+              </button>
+            )}
+
             <a
               href="/"
               target="_blank"
@@ -316,6 +345,45 @@ export function AdminLayout() {
         </header>
 
         <main className="flex-1 p-4 sm:p-6 max-w-6xl w-full mx-auto">
+          {!appLockEnabled &&
+            !bannerDismissed &&
+            location.pathname !== '/admin/config' && (
+              <div className="mb-4 p-3 rounded-2xl bg-[#141414] border border-accent-sand/30 flex items-center justify-between gap-3 text-xs">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <ShieldCheck className="w-4 h-4 text-accent-sand shrink-0" />
+                  <p className="text-text-secondary truncate">
+                    Configura tu <strong className="text-text-primary">PIN o Huella</strong> para bloquear la app sin perder acceso offline.
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <Link
+                    to="/admin/config#seguridad"
+                    className="px-2.5 py-1 rounded-lg bg-accent-sand text-accent-ink font-display font-extrabold text-[10px] uppercase tracking-wider"
+                  >
+                    Configurar
+                  </Link>
+                  <button
+                    type="button"
+                    aria-label="Ocultar aviso"
+                    onClick={() => {
+                      setBannerDismissed(true);
+                      try {
+                        window.localStorage.setItem(
+                          LOCK_BANNER_DISMISSED_KEY,
+                          '1'
+                        );
+                      } catch {
+                        // Silencioso
+                      }
+                    }}
+                    className="p-1 text-text-secondary hover:text-text-primary"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
+
           <m.div
             key={location.pathname}
             initial={{ opacity: 0 }}

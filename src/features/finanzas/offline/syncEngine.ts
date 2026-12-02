@@ -220,6 +220,31 @@ async function runFlush(): Promise<SyncFlushResult> {
     return { processed: 0, remaining: queue.length, error: null };
   }
 
+  // Asegura token válido antes de enviar operaciones pendientes tras reconectar
+  if (!isMockMode && supabase) {
+    try {
+      const { data } = await supabase.auth.getSession();
+      const expiresAtMs = (data.session?.expires_at ?? 0) * 1000;
+      const needsRefresh = !data.session || expiresAtMs <= Date.now() + 60_000;
+      if (needsRefresh) {
+        const { error: refreshErr } = await supabase.auth.refreshSession();
+        if (refreshErr) {
+          const msg = isNetworkFailure(refreshErr)
+            ? null
+            : 'Sesión expirada. Inicia sesión nuevamente para sincronizar.';
+          await refreshPendingStatus(msg);
+          return { processed: 0, remaining: queue.length, error: msg };
+        }
+      }
+    } catch (err) {
+      const msg = isNetworkFailure(err)
+        ? null
+        : 'No se pudo validar la sesión de administrador.';
+      await refreshPendingStatus(msg);
+      return { processed: 0, remaining: queue.length, error: msg };
+    }
+  }
+
   publishSyncStatus({
     pendingCount: queue.length,
     syncing: true,

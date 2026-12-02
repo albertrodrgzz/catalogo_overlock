@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { AnnouncementBar } from '../../components/storefront/AnnouncementBar';
+import { AdminQuickSecurityCard } from '../../components/admin/AdminQuickSecurityCard';
 import { Toast } from '../../components/ui/Toast';
 import { MOCK_STORE_CONFIG } from '../../data/mockData';
 import {
@@ -575,6 +576,8 @@ export function AdminConfigPage() {
           ))}
         </div>
       </section>
+
+      <AdminQuickSecurityCard />
 
       <Toast message={toastMsg} onDismiss={() => setToastMsg(null)} />
     </form>

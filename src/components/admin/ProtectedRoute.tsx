@@ -1,8 +1,15 @@
+import { lazy, Suspense } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 
+const AdminLockOverlay = lazy(() =>
+  import('./AdminLockOverlay').then((m) => ({
+    default: m.AdminLockOverlay,
+  }))
+);
+
 export function ProtectedRoute() {
-  const { isAuthenticated, loading } = useAuth();
+  const { isAuthenticated, isLocked, loading } = useAuth();
   const location = useLocation();
 
   if (loading) {
@@ -20,6 +27,14 @@ export function ProtectedRoute() {
 
   if (!isAuthenticated) {
     return <Navigate to="/admin/login" replace state={{ from: location }} />;
+  }
+
+  if (isLocked) {
+    return (
+      <Suspense fallback={null}>
+        <AdminLockOverlay />
+      </Suspense>
+    );
   }
 
   return <Outlet />;

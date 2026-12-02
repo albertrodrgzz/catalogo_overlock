@@ -14,14 +14,33 @@ const ACTIVITY_EVENTS = [
   'click',
 ] as const;
 
+function hasQuickLockConfigured(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return Boolean(
+      window.localStorage.getItem('overlock_admin_pin_v1') ||
+        window.localStorage.getItem('overlock_admin_biometric_v1')
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function useAdminIdleTimeout(): void {
-  const { signOut, isAuthenticated } = useAuth();
+  const { signOut, lockApp, isAuthenticated, isLocked } = useAuth();
   const navigate = useNavigate();
   const isLoggingOutRef = useRef(false);
   const timerRef = useRef<number | null>(null);
   const lastWriteRef = useRef<number>(0);
 
-  const performTimeoutLogout = useCallback(async () => {
+  const performTimeoutAction = useCallback(async () => {
+    // Si tiene PIN o Huella configurados, bloquea localmente sin destruir la sesión offline
+    if (hasQuickLockConfigured()) {
+      lockApp();
+      return;
+    }
+
+    // Sin bloqueo rápido configurado: solo cierra sesión si hay conexión activa
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       return;
     }
@@ -34,16 +53,18 @@ export function useAdminIdleTimeout(): void {
       try {
         window.localStorage.removeItem(ADMIN_LAST_ACTIVE_KEY);
         window.sessionStorage.removeItem(ADMIN_LAST_ACTIVE_KEY);
+        window.localStorage.removeItem('overlock_mock_admin_session_v1');
         window.sessionStorage.removeItem('overlock_mock_admin_session_v1');
       } catch {
         // Silencioso
       }
       navigate('/admin/login?timeout=1', { replace: true });
     }
-  }, [signOut, navigate]);
+  }, [lockApp, signOut, navigate]);
 
   const checkInactivity = useCallback((): boolean => {
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    const quickLock = hasQuickLockConfigured();
+    if (!quickLock && typeof navigator !== 'undefined' && !navigator.onLine) {
       return false;
     }
     try {
@@ -51,28 +72,25 @@ export function useAdminIdleTimeout(): void {
       if (!raw) return false;
       const lastActive = Number(raw);
       if (Number.isFinite(lastActive) && Date.now() - lastActive >= INACTIVITY_LIMIT) {
-        void performTimeoutLogout();
+        void performTimeoutAction();
         return true;
       }
     } catch {
       // Silencioso
     }
     return false;
-  }, [performTimeoutLogout]);
+  }, [performTimeoutAction]);
 
   const scheduleTimer = useCallback(() => {
     if (timerRef.current !== null) {
       window.clearTimeout(timerRef.current);
     }
     timerRef.current = window.setTimeout(() => {
-      if (typeof navigator !== 'undefined' && !navigator.onLine) {
-        return;
-      }
       if (!checkInactivity()) {
-        void performTimeoutLogout();
+        void performTimeoutAction();
       }
     }, INACTIVITY_LIMIT);
-  }, [checkInactivity, performTimeoutLogout]);
+  }, [checkInactivity, performTimeoutAction]);
 
   const recordActivity = useCallback(
     (force = false) => {
@@ -94,7 +112,7 @@ export function useAdminIdleTimeout(): void {
   );
 
   useEffect(() => {
-    if (!isAuthenticated) return;
+    if (!isAuthenticated || isLocked) return;
 
     if (checkInactivity()) return;
     recordActivity(true);
@@ -125,5 +143,5 @@ export function useAdminIdleTimeout(): void {
       }
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [isAuthenticated, checkInactivity, recordActivity, scheduleTimer]);
+  }, [isAuthenticated, isLocked, checkInactivity, recordActivity, scheduleTimer]);
 }

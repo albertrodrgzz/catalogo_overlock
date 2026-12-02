@@ -10,6 +10,11 @@ import {
 import { isMockMode, supabase } from '../lib/supabase';
 
 const MOCK_AUTH_KEY = 'overlock_mock_admin_session_v1';
+const TAB_UNLOCKED_KEY = 'overlock_admin_tab_unlocked_v1';
+const PIN_KEY = 'overlock_admin_pin_v1';
+const BIOMETRIC_KEY = 'overlock_admin_biometric_v1';
+const LAST_ACTIVE_KEY = 'overlock_admin_last_active';
+const LOCK_TIMEOUT_MS = 15 * 60 * 1000;
 
 export const DEMO_ADMIN_EMAIL = 'admin@overlock.local';
 export const DEMO_ADMIN_PASS = 'demo1234';
@@ -23,16 +28,70 @@ interface AuthContextValue {
   user: AuthUser | null;
   loading: boolean;
   isAuthenticated: boolean;
+  isLocked: boolean;
+  lockApp: () => void;
+  unlockApp: () => void;
   signIn: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+function hasQuickLockConfigured(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return Boolean(
+      window.localStorage.getItem(PIN_KEY) ||
+        window.localStorage.getItem(BIOMETRIC_KEY)
+    );
+  } catch {
+    return false;
+  }
+}
+
+function shouldStartLocked(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (!hasQuickLockConfigured()) return false;
+  try {
+    if (window.sessionStorage.getItem(TAB_UNLOCKED_KEY) !== '1') {
+      return true;
+    }
+    const rawLastActive = window.localStorage.getItem(LAST_ACTIVE_KEY);
+    if (!rawLastActive) return false;
+    const lastActive = Number(rawLastActive);
+    return (
+      Number.isFinite(lastActive) && Date.now() - lastActive >= LOCK_TIMEOUT_MS
+    );
+  } catch {
+    return true;
+  }
+}
+
+function markTabUnlocked(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.setItem(TAB_UNLOCKED_KEY, '1');
+    window.localStorage.setItem(LAST_ACTIVE_KEY, String(Date.now()));
+  } catch {
+    // Silencioso
+  }
+}
+
+function clearTabUnlocked(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.removeItem(TAB_UNLOCKED_KEY);
+  } catch {
+    // Silencioso
+  }
+}
+
 function readMockUser(): AuthUser | null {
   if (typeof window === 'undefined') return null;
   try {
-    const raw = window.sessionStorage.getItem(MOCK_AUTH_KEY);
+    const raw =
+      window.localStorage.getItem(MOCK_AUTH_KEY) ??
+      window.sessionStorage.getItem(MOCK_AUTH_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as AuthUser;
     return parsed?.email ? parsed : null;
@@ -44,10 +103,13 @@ function readMockUser(): AuthUser | null {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [isLocked, setIsLocked] = useState<boolean>(() => shouldStartLocked());
 
   useEffect(() => {
     if (isMockMode || !supabase) {
-      setUser(readMockUser());
+      const mockUser = readMockUser();
+      setUser(mockUser);
+      setIsLocked(mockUser ? shouldStartLocked() : false);
       setLoading(false);
       return;
     }
@@ -59,11 +121,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .then(({ data }) => {
         if (!mounted) return;
         const sessionUser = data.session?.user;
-        setUser(
-          sessionUser
-            ? { id: sessionUser.id, email: sessionUser.email ?? '' }
-            : null
-        );
+        if (sessionUser) {
+          setUser({ id: sessionUser.id, email: sessionUser.email ?? '' });
+          setIsLocked(shouldStartLocked());
+        } else {
+          setUser(null);
+          setIsLocked(false);
+        }
       })
       .finally(() => {
         if (mounted) setLoading(false);
@@ -73,11 +137,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
       const sessionUser = session?.user;
-      setUser(
-        sessionUser
-          ? { id: sessionUser.id, email: sessionUser.email ?? '' }
-          : null
-      );
+      if (sessionUser) {
+        setUser({ id: sessionUser.id, email: sessionUser.email ?? '' });
+      } else {
+        setUser(null);
+        setIsLocked(false);
+        clearTabUnlocked();
+      }
       setLoading(false);
     });
 
@@ -85,6 +151,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       mounted = false;
       subscription.unsubscribe();
     };
+  }, []);
+
+  const lockApp = useCallback(() => {
+    clearTabUnlocked();
+    setIsLocked(true);
+  }, []);
+
+  const unlockApp = useCallback(() => {
+    markTabUnlocked();
+    setIsLocked(false);
   }, []);
 
   const signIn = useCallback(async (email: string, password: string) => {
@@ -100,20 +176,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           email: DEMO_ADMIN_EMAIL,
         };
         try {
-          window.sessionStorage.setItem(
-            MOCK_AUTH_KEY,
-            JSON.stringify(demoUser)
-          );
-          if (typeof navigator === 'undefined' || navigator.onLine) {
-            window.localStorage.setItem(
-              'overlock_admin_last_active',
-              String(Date.now())
-            );
-          }
+          window.localStorage.setItem(MOCK_AUTH_KEY, JSON.stringify(demoUser));
+          markTabUnlocked();
         } catch {
           // Silencioso
         }
         setUser(demoUser);
+        setIsLocked(false);
         return;
       }
       throw new Error('Credenciales inválidas para el modo preview local.');
@@ -129,40 +198,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     if (data.user) {
-      if (typeof navigator === 'undefined' || navigator.onLine) {
-        try {
-          window.localStorage.setItem(
-            'overlock_admin_last_active',
-            String(Date.now())
-          );
-        } catch {
-          // Silencioso
-        }
-      }
+      markTabUnlocked();
       setUser({ id: data.user.id, email: data.user.email ?? normalizedEmail });
+      setIsLocked(false);
     }
   }, []);
 
   const signOut = useCallback(async () => {
+    clearTabUnlocked();
     try {
-      window.localStorage.removeItem('overlock_admin_last_active');
-      window.sessionStorage.removeItem('overlock_admin_last_active');
+      window.localStorage.removeItem(LAST_ACTIVE_KEY);
+      window.sessionStorage.removeItem(LAST_ACTIVE_KEY);
     } catch {
       // Silencioso
     }
 
     if (isMockMode || !supabase) {
       try {
+        window.localStorage.removeItem(MOCK_AUTH_KEY);
         window.sessionStorage.removeItem(MOCK_AUTH_KEY);
       } catch {
         // Silencioso
       }
       setUser(null);
+      setIsLocked(false);
       return;
     }
 
     await supabase.auth.signOut();
     setUser(null);
+    setIsLocked(false);
   }, []);
 
   const value = useMemo<AuthContextValue>(
@@ -170,10 +235,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       loading,
       isAuthenticated: Boolean(user),
+      isLocked,
+      lockApp,
+      unlockApp,
       signIn,
       signOut,
     }),
-    [user, loading, signIn, signOut]
+    [user, loading, isLocked, lockApp, unlockApp, signIn, signOut]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
