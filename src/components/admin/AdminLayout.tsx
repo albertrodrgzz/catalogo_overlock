@@ -114,9 +114,7 @@ export function AdminLayout() {
   useEffect(() => {
     const handleOnline = () => {
       setIsOnline(true);
-      if (readSyncStatus().pendingCount > 0) {
-        void runOutboxSync();
-      }
+      void runOutboxSync();
     };
     const handleOffline = () => {
       setIsOnline(false);
@@ -150,9 +148,7 @@ export function AdminLayout() {
   const hasFailed = syncState.failedCount > 0 || Boolean(syncState.lastError);
   const isAmberState = !isOnline || hasPending;
   const syncLabel = !isOnline
-    ? `Sin conexión (${syncState.pendingCount} ${
-        syncState.pendingCount === 1 ? 'cambio pendiente' : 'cambios pendientes'
-      })`
+    ? `Offline · ${syncState.pendingCount} pend.`
     : syncState.syncing
       ? 'Sincronizando...'
       : hasPending

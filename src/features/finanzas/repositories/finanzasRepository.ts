@@ -396,6 +396,14 @@ async function recomputeUnitStatusInsideTx(
 }
 
 export const finanzasRepository = {
+  async getLocalSnapshot(): Promise<FinanzasSnapshot> {
+    if (isMockMode || !supabase) {
+      await seedMockDexieIfEmpty();
+    }
+    await refreshPendingStatus();
+    return readSnapshotFromDexie();
+  },
+
   async getSnapshot(): Promise<FinanzasSnapshot> {
     if (isMockMode || !supabase) {
       await seedMockDexieIfEmpty();

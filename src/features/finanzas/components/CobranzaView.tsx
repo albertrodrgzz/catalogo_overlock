@@ -14,6 +14,7 @@ import {
   formatBs,
   formatShortDate,
   formatUsd,
+  normalizeSearchText,
 } from '../domain/calculations';
 import type {
   Customer,
@@ -21,7 +22,7 @@ import type {
   SalesLedgerRow,
 } from '../domain/types';
 
-type CobranzaFilter = 'all' | 'vencidos' | 'quincena' | 'pagados';
+export type CobranzaFilter = 'all' | 'vencidos' | 'quincena' | 'pagados';
 type CobranzaViewMode = 'por_cliente' | 'por_prenda';
 
 interface CobranzaViewProps {
@@ -30,6 +31,12 @@ interface CobranzaViewProps {
   ledger: SalesLedgerRow[];
   dailyBcvRate: number;
   loading: boolean;
+  filter: CobranzaFilter;
+  onFilterChange: (next: CobranzaFilter) => void;
+  searchQuery: string;
+  onSearchQueryChange: (next: string) => void;
+  onlyActiveDebt: boolean;
+  onOnlyActiveDebtChange: (next: boolean) => void;
   onSelectCustomer: (customerId: string) => void;
   onQuickPayment: (sale: SalesLedgerRow) => void;
 }
@@ -55,12 +62,16 @@ export function CobranzaView({
   ledger,
   dailyBcvRate,
   loading,
+  filter,
+  onFilterChange,
+  searchQuery,
+  onSearchQueryChange,
+  onlyActiveDebt,
+  onOnlyActiveDebtChange,
   onSelectCustomer,
   onQuickPayment,
 }: CobranzaViewProps) {
-  const [filter, setFilter] = useState<CobranzaFilter>('all');
   const [viewMode, setViewMode] = useState<CobranzaViewMode>('por_cliente');
-  const [searchQuery, setSearchQuery] = useState('');
 
   const riskByCustomerId = useMemo(() => {
     const map = new Map<string, CustomerRiskSummary>();
@@ -92,11 +103,14 @@ export function CobranzaView({
   }, [ledger]);
 
   const filteredLedger = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = normalizeSearchText(searchQuery);
     return ledger
       .filter((row) => {
         const isPaid =
           row.collection_status === 'pagado' || row.pending_bcv <= 0;
+        if (onlyActiveDebt && isPaid) {
+          return false;
+        }
         if (filter === 'vencidos' && (isPaid || row.collection_status !== 'atrasado')) {
           return false;
         }
@@ -108,10 +122,10 @@ export function CobranzaView({
         }
 
         if (q) {
-          const matchCustomer = row.customer_name.toLowerCase().includes(q);
-          const matchModel = row.model_name.toLowerCase().includes(q);
-          const matchBatch = String(row.batch_number).includes(q);
-          if (!matchCustomer && !matchModel && !matchBatch) return false;
+          const target = normalizeSearchText(
+            `${row.customer_name} ${row.model_name} ${row.batch_number}`
+          );
+          if (!target.includes(q)) return false;
         }
         return true;
       })
@@ -130,16 +144,16 @@ export function CobranzaView({
         if (dA !== dB) return dA.localeCompare(dB);
         return b.pending_bcv - a.pending_bcv;
       });
-  }, [ledger, filter, searchQuery]);
+  }, [ledger, filter, onlyActiveDebt, searchQuery]);
 
   const groupedCustomers = useMemo<GroupedCustomerCardData[]>(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = normalizeSearchText(searchQuery);
     const map = new Map<string, GroupedCustomerCardData>();
 
-    // Si estamos en "Todos" y hay clientes sin ventas aún, también pueden aparecer si coinciden con búsqueda
-    if (filter === 'all') {
+    // Si estamos en "Todos" sin filtro de deuda activa, también incluimos clientes sin ventas aún
+    if (filter === 'all' && !onlyActiveDebt) {
       for (const c of customers) {
-        if (q && !c.full_name.toLowerCase().includes(q)) continue;
+        if (q && !normalizeSearchText(c.full_name).includes(q)) continue;
         const risk = riskByCustomerId.get(c.id);
         map.set(c.id, {
           customerId: c.id,
@@ -212,7 +226,7 @@ export function CobranzaView({
       if (b.unitsCount !== a.unitsCount) return b.unitsCount - a.unitsCount;
       return a.customerName.localeCompare(b.customerName);
     });
-  }, [customers, filteredLedger, filter, searchQuery, riskByCustomerId]);
+  }, [customers, filteredLedger, filter, onlyActiveDebt, searchQuery, riskByCustomerId]);
 
   const summaryLine = useMemo(() => {
     const count = filteredLedger.length;
@@ -246,13 +260,13 @@ export function CobranzaView({
               type="search"
               placeholder="Buscar por cliente, prenda o lote..."
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => onSearchQueryChange(e.target.value)}
               className="w-full pl-9 pr-8 py-2 rounded-xl bg-[#141414] border border-[#262626] text-xs text-text-primary placeholder:text-text-secondary/60 focus:border-accent-sand/60 focus:outline-none"
             />
             {searchQuery && (
               <button
                 type="button"
-                onClick={() => setSearchQuery('')}
+                onClick={() => onSearchQueryChange('')}
                 aria-label="Limpiar búsqueda"
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-text-secondary hover:text-text-primary"
               >
@@ -308,7 +322,10 @@ export function CobranzaView({
               <button
                 key={opt.id}
                 type="button"
-                onClick={() => setFilter(opt.id)}
+                onClick={() => {
+                  onFilterChange(opt.id);
+                  if (onlyActiveDebt) onOnlyActiveDebtChange(false);
+                }}
                 className={`px-1.5 py-2 rounded-xl text-[10px] sm:text-[11px] font-display font-bold uppercase tracking-wider border text-center transition-colors tabular-nums-data truncate ${
                   active
                     ? opt.id === 'vencidos'
@@ -322,6 +339,20 @@ export function CobranzaView({
             );
           })}
         </div>
+
+        {onlyActiveDebt && (
+          <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-accent-sand/10 border border-accent-sand/30 text-[11px] text-accent-sand">
+            <span>Mostrando únicamente clientes con deuda activa</span>
+            <button
+              type="button"
+              onClick={() => onOnlyActiveDebtChange(false)}
+              className="inline-flex items-center gap-1 font-display font-bold uppercase text-[10px] hover:underline shrink-0"
+            >
+              <span>Ver todos</span>
+              <X className="w-3 h-3" />
+            </button>
+          </div>
+        )}
 
         {/* Mini-resumen de 1 línea */}
         <p className="px-1 text-[11px] font-medium text-text-secondary tabular-nums-data truncate">

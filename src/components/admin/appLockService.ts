@@ -156,18 +156,26 @@ export async function registerBiometric(userEmail: string): Promise<void> {
   window.localStorage.setItem(BIOMETRIC_STORAGE_KEY, JSON.stringify(record));
 }
 
-export async function verifyBiometric(): Promise<boolean> {
+export interface BiometricVerifyResult {
+  ok: boolean;
+  aborted?: boolean;
+}
+
+export async function verifyBiometric(
+  signal?: AbortSignal
+): Promise<BiometricVerifyResult> {
   try {
     const raw = window.localStorage.getItem(BIOMETRIC_STORAGE_KEY);
-    if (!raw) return false;
+    if (!raw) return { ok: false };
     const record = JSON.parse(raw) as StoredBiometricRecord;
-    if (!record?.credentialId) return false;
+    if (!record?.credentialId) return { ok: false };
 
     const challenge = new Uint8Array(32);
     window.crypto.getRandomValues(challenge);
     const credentialIdBytes = fromBase64Url(record.credentialId);
 
     const assertion = await navigator.credentials.get({
+      signal,
       publicKey: {
         challenge,
         rpId: window.location.hostname,
@@ -183,9 +191,12 @@ export async function verifyBiometric(): Promise<boolean> {
       },
     });
 
-    return Boolean(assertion);
-  } catch {
-    return false;
+    return { ok: Boolean(assertion) };
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      return { ok: false, aborted: true };
+    }
+    return { ok: false };
   }
 }
 

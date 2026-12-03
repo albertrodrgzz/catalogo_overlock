@@ -18,7 +18,8 @@ export function AdminLockOverlay() {
 
   const [pinDigits, setPinDigits] = useState('');
   const [failedAttempts, setFailedAttempts] = useState(0);
-  const [verifying, setVerifying] = useState(false);
+  const [pinVerifying, setPinVerifying] = useState(false);
+  const [biometricPending, setBiometricPending] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
@@ -27,6 +28,7 @@ export function AdminLockOverlay() {
   const pinEnabled = hasPinConfigured();
   const biometricEnabled = hasBiometricConfigured();
   const autoBiometricTriggeredRef = useRef(false);
+  const biometricAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     const onOnline = () => setIsOnline(true);
@@ -39,23 +41,37 @@ export function AdminLockOverlay() {
     };
   }, []);
 
+  useEffect(() => {
+    return () => {
+      biometricAbortRef.current?.abort();
+    };
+  }, []);
+
   const handleBiometricUnlock = useCallback(async () => {
-    if (!biometricEnabled || verifying) return;
-    setVerifying(true);
+    if (!biometricEnabled || biometricPending || pinVerifying) return;
+    biometricAbortRef.current?.abort();
+    const controller = new AbortController();
+    biometricAbortRef.current = controller;
+
+    setBiometricPending(true);
     setErrorMsg(null);
     try {
-      const ok = await verifyBiometric();
-      if (ok) {
+      const result = await verifyBiometric(controller.signal);
+      if (result.aborted) return;
+      if (result.ok) {
         unlockApp();
       } else {
         setErrorMsg('No se pudo verificar tu huella. Intenta con tu PIN.');
       }
     } finally {
-      setVerifying(false);
+      if (biometricAbortRef.current === controller) {
+        biometricAbortRef.current = null;
+      }
+      setBiometricPending(false);
     }
-  }, [biometricEnabled, verifying, unlockApp]);
+  }, [biometricEnabled, biometricPending, pinVerifying, unlockApp]);
 
-  // Dispara automáticamente el prompt biométrico una sola vez al abrir
+  // Dispara automáticamente el prompt biométrico una sola vez al abrir sin bloquear el teclado PIN
   useEffect(() => {
     if (biometricEnabled && !autoBiometricTriggeredRef.current) {
       autoBiometricTriggeredRef.current = true;
@@ -65,8 +81,9 @@ export function AdminLockOverlay() {
 
   const submitPin = useCallback(
     async (candidate: string) => {
-      if (verifying) return;
-      setVerifying(true);
+      if (pinVerifying) return;
+      biometricAbortRef.current?.abort();
+      setPinVerifying(true);
       setErrorMsg(null);
       try {
         const ok = await verifyPin(candidate);
@@ -80,15 +97,18 @@ export function AdminLockOverlay() {
           setErrorMsg('PIN incorrecto. Intenta nuevamente.');
         }
       } finally {
-        setVerifying(false);
+        setPinVerifying(false);
       }
     },
-    [verifying, unlockApp]
+    [pinVerifying, unlockApp]
   );
 
   const handleDigitPress = useCallback(
     (digit: string) => {
-      if (!pinEnabled || verifying) return;
+      if (!pinEnabled || pinVerifying) return;
+      if (biometricAbortRef.current) {
+        biometricAbortRef.current.abort();
+      }
       setErrorMsg(null);
       setPinDigits((prev) => {
         if (prev.length >= 4) return prev;
@@ -99,14 +119,14 @@ export function AdminLockOverlay() {
         return next;
       });
     },
-    [pinEnabled, verifying, submitPin]
+    [pinEnabled, pinVerifying, submitPin]
   );
 
   const handleBackspace = useCallback(() => {
-    if (verifying) return;
+    if (pinVerifying) return;
     setErrorMsg(null);
     setPinDigits((prev) => prev.slice(0, -1));
-  }, [verifying]);
+  }, [pinVerifying]);
 
   // Soporte de teclado físico en desktop
   useEffect(() => {
@@ -200,7 +220,7 @@ export function AdminLockOverlay() {
               <button
                 key={digit}
                 type="button"
-                disabled={verifying}
+                disabled={pinVerifying}
                 onClick={() => handleDigitPress(digit)}
                 className="min-h-[58px] h-14 sm:h-16 rounded-2xl bg-[#141414] border border-[#262626] font-display font-extrabold text-xl text-text-primary active:scale-95 active:bg-[#1C1C1C] transition-transform tabular-nums-data disabled:opacity-50"
               >
@@ -211,7 +231,7 @@ export function AdminLockOverlay() {
             {biometricEnabled ? (
               <button
                 type="button"
-                disabled={verifying}
+                disabled={biometricPending || pinVerifying}
                 onClick={() => void handleBiometricUnlock()}
                 aria-label="Desbloquear con Huella"
                 className="min-h-[58px] h-14 sm:h-16 rounded-2xl bg-[#141414] border border-accent-sand/40 flex items-center justify-center text-accent-sand active:scale-95 transition-transform disabled:opacity-50"
@@ -224,7 +244,7 @@ export function AdminLockOverlay() {
 
             <button
               type="button"
-              disabled={verifying}
+              disabled={pinVerifying}
               onClick={() => handleDigitPress('0')}
               className="min-h-[58px] h-14 sm:h-16 rounded-2xl bg-[#141414] border border-[#262626] font-display font-extrabold text-xl text-text-primary active:scale-95 active:bg-[#1C1C1C] transition-transform tabular-nums-data disabled:opacity-50"
             >
@@ -233,7 +253,7 @@ export function AdminLockOverlay() {
 
             <button
               type="button"
-              disabled={verifying || pinDigits.length === 0}
+              disabled={pinVerifying || pinDigits.length === 0}
               onClick={handleBackspace}
               aria-label="Borrar dígito"
               className="min-h-[58px] h-14 sm:h-16 rounded-2xl bg-[#141414] border border-[#262626] flex items-center justify-center text-text-secondary hover:text-text-primary active:scale-95 transition-transform disabled:opacity-35"
@@ -247,12 +267,16 @@ export function AdminLockOverlay() {
         {biometricEnabled && (
           <button
             type="button"
-            disabled={verifying}
+            disabled={biometricPending || pinVerifying}
             onClick={() => void handleBiometricUnlock()}
             className="w-full min-h-[48px] px-4 py-3 rounded-2xl bg-accent-sand text-accent-ink font-display font-extrabold text-xs uppercase tracking-wider flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-50"
           >
             <Fingerprint className="w-4 h-4" />
-            <span>Desbloquear con Huella</span>
+            <span>
+              {biometricPending
+                ? 'Esperando huella...'
+                : 'Desbloquear con Huella'}
+            </span>
           </button>
         )}
 

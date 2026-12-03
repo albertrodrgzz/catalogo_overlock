@@ -64,8 +64,99 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@700;800&display=swap"
       rel="stylesheet"
     />
+
+    <style>
+      #overlock-preloader {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        background-color: #0a0a0a;
+        opacity: 1;
+        transition: opacity 200ms ease-out;
+        will-change: opacity;
+      }
+
+      #overlock-preloader .ovl-mark {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+        transform: scale(0.96);
+        opacity: 0;
+        animation: ovlFadeScale 600ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        will-change: transform, opacity;
+      }
+
+      #overlock-preloader .ovl-ring {
+        stroke-dasharray: 220;
+        stroke-dashoffset: 220;
+        animation: ovlDraw 600ms ease-out forwards;
+      }
+
+      #overlock-preloader .ovl-stitch {
+        stroke-dasharray: 96;
+        stroke-dashoffset: 96;
+        animation: ovlDraw 600ms 80ms ease-out forwards;
+      }
+
+      #overlock-preloader .ovl-word {
+        font-family: 'Montserrat', system-ui, sans-serif;
+        font-weight: 800;
+        font-size: 12px;
+        letter-spacing: 0.32em;
+        color: #d8c7b2;
+        text-indent: 0.32em;
+      }
+
+      @keyframes ovlFadeScale {
+        from {
+          opacity: 0;
+          transform: scale(0.96);
+        }
+        to {
+          opacity: 1;
+          transform: scale(1);
+        }
+      }
+
+      @keyframes ovlDraw {
+        to {
+          stroke-dashoffset: 0;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        #overlock-preloader {
+          transition: none;
+        }
+        #overlock-preloader .ovl-mark {
+          animation: none;
+          opacity: 1;
+          transform: none;
+        }
+        #overlock-preloader .ovl-ring,
+        #overlock-preloader .ovl-stitch {
+          animation: none;
+          stroke-dashoffset: 0;
+        }
+      }
+    </style>
   </head>
   <body class="bg-bg-primary text-text-primary antialiased selection:bg-accent-sand selection:text-accent-ink">
+    <div id="overlock-preloader" aria-hidden="true">
+      <div class="ovl-mark">
+        <svg width="56" height="56" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <circle class="ovl-ring" cx="32" cy="32" r="26" stroke="#D8C7B2" stroke-width="2.5" stroke-linecap="round" />
+          <path class="ovl-stitch" d="M21 38L28 24L36 40L43 26" stroke="#D8C7B2" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <span class="ovl-word">OVERLOCK</span>
+      </div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

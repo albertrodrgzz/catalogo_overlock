@@ -1,6 +1,7 @@
 import {
   AlertTriangle,
   CalendarClock,
+  ChevronRight,
   Pencil,
   Receipt,
   Trash2,
@@ -20,6 +21,13 @@ import type {
   PaymentRecord,
   SalesLedgerRow,
 } from '../domain/types';
+import type { CobranzaFilter } from './CobranzaView';
+
+export interface CobranzaNavigationOptions {
+  filter?: CobranzaFilter;
+  searchQuery?: string;
+  onlyActiveDebt?: boolean;
+}
 
 interface FinanzasDashboardViewProps {
   kpis: ExecutiveKpis;
@@ -28,6 +36,7 @@ interface FinanzasDashboardViewProps {
   dailyBcvRate: number;
   onDailyBcvRateChange: (nextRate: number) => void;
   onSelectCustomer: (customerId: string) => void;
+  onNavigateToCobranza: (options: CobranzaNavigationOptions) => void;
   onEditPayment: (payment: PaymentRecord, sale: SalesLedgerRow) => void;
   onDeletePayment: (payment: PaymentRecord, sale: SalesLedgerRow) => Promise<void>;
   loading: boolean;
@@ -47,6 +56,7 @@ export function FinanzasDashboardView({
   dailyBcvRate,
   onDailyBcvRateChange,
   onSelectCustomer,
+  onNavigateToCobranza,
   onEditPayment,
   onDeletePayment,
   loading,
@@ -78,22 +88,15 @@ export function FinanzasDashboardView({
   };
 
   return (
-    <div className="space-y-5">
-      {/* Barra de tasa BCV editable del día */}
-      <div className="rounded-2xl bg-[#141414] border border-[#262626] p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="space-y-0.5">
-          <p className="font-display font-bold text-xs uppercase tracking-wider text-text-primary">
-            Referencia Cambiaria BCV del Día
-          </p>
-          <p className="text-[11px] text-text-secondary">
-            Calcula automáticamente el equivalente en Bs. en KPIs y mensajes de WhatsApp.
-          </p>
-        </div>
+    <div className="space-y-3.5 sm:space-y-4">
+      {/* Barra compacta de 1 sola línea para Tasa BCV */}
+      <label className="rounded-2xl bg-[#141414] border border-[#262626] px-3.5 py-2.5 flex items-center justify-between gap-2 focus-within:border-accent-sand/60 transition-colors cursor-text">
+        <span className="font-display font-bold text-xs uppercase tracking-wider text-text-secondary">
+          Tasa BCV
+        </span>
 
-        <label className="flex items-center gap-2 self-start sm:self-auto bg-bg-primary border border-border-subtle rounded-xl px-3 py-1.5 focus-within:border-accent-sand/60 transition-colors">
-          <span className="text-[11px] font-display font-bold uppercase tracking-wider text-text-secondary">
-            Bs / $ BCV
-          </span>
+        <div className="flex items-center gap-1.5">
+          <span className="text-xs font-semibold text-text-secondary">Bs.</span>
           <input
             type="number"
             min="1"
@@ -105,125 +108,161 @@ export function FinanzasDashboardView({
                 onDailyBcvRateChange(parsed);
               }
             }}
-            className="w-24 bg-transparent text-right font-display font-extrabold text-sm text-accent-sand tabular-nums-data focus:outline-none"
+            className="w-20 bg-transparent text-right font-display font-extrabold text-sm text-accent-sand tabular-nums-data focus:outline-none"
             aria-label="Tasa BCV del día en bolívares"
           />
-        </label>
-      </div>
+          <Pencil className="w-3.5 h-3.5 text-text-secondary shrink-0" />
+        </div>
+      </label>
 
-      {/* Alerta automática de concentración > 30% */}
+      {/* Alerta compacta de concentración > 30% (Deep-Link hacia Cobranza) */}
       {!loading && kpis.concentrationAlerts.length > 0 && (
-        <section
-          role="alert"
-          className="rounded-2xl bg-status-pedido-bg border border-accent-sand/40 p-4 flex items-start gap-3"
-        >
-          <div className="p-2 rounded-xl bg-bg-primary border border-accent-sand/30 text-accent-sand shrink-0">
-            <AlertTriangle className="w-4 h-4" />
-          </div>
-          <div className="space-y-1 min-w-0">
-            <h2 className="font-display font-extrabold text-xs uppercase tracking-wider text-accent-sand">
-              Alerta de Concentración de Cartera (&gt;30%)
-            </h2>
-            <div className="space-y-1">
-              {kpis.concentrationAlerts.map((alert) => (
-                <p
-                  key={alert.customerId}
-                  className="text-xs text-text-primary leading-relaxed"
-                >
-                  <button
-                    type="button"
-                    onClick={() => onSelectCustomer(alert.customerId)}
-                    className="font-semibold underline decoration-accent-sand/50 hover:text-accent-sand transition-colors"
-                  >
-                    {alert.customerName}
-                  </button>{' '}
-                  concentra el{' '}
+        <section role="alert" className="space-y-2">
+          {kpis.concentrationAlerts.map((alert) => (
+            <button
+              key={alert.customerId}
+              type="button"
+              onClick={() =>
+                onNavigateToCobranza({
+                  filter: 'all',
+                  searchQuery: alert.customerName,
+                  onlyActiveDebt: false,
+                })
+              }
+              className="w-full text-left rounded-2xl bg-status-pedido-bg border border-accent-sand/40 px-3.5 py-2.5 flex items-center justify-between gap-2.5 active:scale-[0.98] transition-transform duration-150 cursor-pointer"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <AlertTriangle className="w-4 h-4 text-accent-sand shrink-0" />
+                <p className="text-xs text-text-primary truncate">
+                  <strong className="text-accent-sand">{alert.customerName}</strong>{' '}
+                  concentra{' '}
                   <strong className="text-accent-sand tabular-nums-data">
-                    {alert.sharePct.toFixed(1)}%
+                    {alert.sharePct.toFixed(0)}%
                   </strong>{' '}
-                  de la cartera por cobrar ({formatUsd(alert.amountBcv)}).
+                  ({formatUsd(alert.amountBcv)})
                 </p>
-              ))}
-            </div>
-          </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-accent-sand shrink-0" />
+            </button>
+          ))}
         </section>
       )}
 
-      {/* 4 KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
-        <article className="p-4 rounded-2xl bg-[#141414] border border-[#262626] space-y-2">
-          <div className="flex items-center justify-between text-text-secondary">
-            <span className="text-[11px] font-display font-bold uppercase tracking-wider">
-              Cartera por Cobrar
-            </span>
-            <Wallet className="w-4 h-4 text-accent-sand" />
-          </div>
-          <p className="font-display font-extrabold text-2xl text-text-primary tabular-nums-data">
-            {loading ? '—' : formatUsd(kpis.receivablesTotalBcv)}
-          </p>
-          <div className="flex items-center justify-between gap-2 text-[11px] text-text-secondary tabular-nums-data">
-            <span>{loading ? '—' : formatBs(kpis.receivablesTotalBs)}</span>
-            <span>{loading ? '—' : `${kpis.openSalesCount} prendas`}</span>
-          </div>
-        </article>
-
-        <article
-          className={`p-4 rounded-2xl border space-y-2 ${
-            !loading && kpis.overdueBcv > 0
-              ? 'bg-status-agotado-bg border-status-agotado/40'
-              : 'bg-[#141414] border-[#262626]'
-          }`}
+      {/* Layout KPI optimizado sin scroll innecesario */}
+      <div className="space-y-2.5 sm:space-y-3">
+        {/* Tarjeta principal: Cartera por Cobrar */}
+        <button
+          type="button"
+          onClick={() =>
+            onNavigateToCobranza({
+              filter: 'all',
+              onlyActiveDebt: true,
+              searchQuery: '',
+            })
+          }
+          className="w-full text-left p-3.5 sm:p-4 rounded-2xl bg-[#141414] border border-[#262626] hover:border-accent-sand/40 space-y-1.5 active:scale-[0.98] transition-transform duration-150 cursor-pointer"
         >
           <div className="flex items-center justify-between text-text-secondary">
-            <span className="text-[11px] font-display font-bold uppercase tracking-wider">
-              Saldo Vencido
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-display font-bold uppercase tracking-wider">
+              <Wallet className="w-3.5 h-3.5 text-accent-sand" />
+              Cartera por Cobrar
             </span>
-            <Users
-              className={`w-4 h-4 ${
-                !loading && kpis.overdueBcv > 0
-                  ? 'text-status-agotado-text'
-                  : 'text-accent-sand'
-              }`}
-            />
+            <ChevronRight className="w-4 h-4 text-text-secondary shrink-0" />
           </div>
-          <p
-            className={`font-display font-extrabold text-2xl tabular-nums-data ${
+          <div className="flex items-baseline justify-between gap-2">
+            <p className="font-display font-extrabold text-2xl text-text-primary tabular-nums-data">
+              {loading ? '—' : formatUsd(kpis.receivablesTotalBcv)}
+            </p>
+            <div className="text-right text-[11px] text-text-secondary tabular-nums-data">
+              <span>{loading ? '—' : formatBs(kpis.receivablesTotalBs)}</span>
+              <span className="ml-2 text-text-primary/80 font-medium">
+                · {loading ? '—' : `${kpis.openSalesCount} prendas`}
+              </span>
+            </div>
+          </div>
+        </button>
+
+        {/* Fila de 2 columnas: Saldo Vencido + Próxima Quincena */}
+        <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+          <button
+            type="button"
+            onClick={() =>
+              onNavigateToCobranza({
+                filter: 'vencidos',
+                onlyActiveDebt: false,
+                searchQuery: '',
+              })
+            }
+            className={`text-left p-3 sm:p-4 rounded-2xl border space-y-1.5 active:scale-[0.98] transition-transform duration-150 cursor-pointer ${
               !loading && kpis.overdueBcv > 0
-                ? 'text-status-agotado-text'
-                : 'text-text-primary'
+                ? 'bg-status-agotado-bg border-status-agotado/40 hover:border-status-agotado/70'
+                : 'bg-[#141414] border-[#262626] hover:border-accent-sand/40'
             }`}
           >
-            {loading ? '—' : formatUsd(kpis.overdueBcv)}
-          </p>
-          <p className="text-[11px] text-text-secondary tabular-nums-data">
-            {loading
-              ? '—'
-              : `${kpis.overdueCustomersCount} ${
-                  kpis.overdueCustomersCount === 1 ? 'cliente' : 'clientes'
-                } · ${kpis.overdueUnitsCount} prendas`}
-          </p>
-        </article>
+            <div className="flex items-center justify-between gap-1 text-text-secondary">
+              <span className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-display font-bold uppercase tracking-wider truncate">
+                <Users
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    !loading && kpis.overdueBcv > 0
+                      ? 'text-status-agotado-text'
+                      : 'text-accent-sand'
+                  }`}
+                />
+                <span className="truncate">Saldo Vencido</span>
+              </span>
+              <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-80" />
+            </div>
+            <p
+              className={`font-display font-extrabold text-lg sm:text-2xl tabular-nums-data truncate ${
+                !loading && kpis.overdueBcv > 0
+                  ? 'text-status-agotado-text'
+                  : 'text-text-primary'
+              }`}
+            >
+              {loading ? '—' : formatUsd(kpis.overdueBcv)}
+            </p>
+            <p className="text-[10px] sm:text-[11px] text-text-secondary tabular-nums-data truncate">
+              {loading
+                ? '—'
+                : `${kpis.overdueCustomersCount} ${
+                    kpis.overdueCustomersCount === 1 ? 'cliente' : 'clientes'
+                  } · ${kpis.overdueUnitsCount} prendas`}
+            </p>
+          </button>
 
-        <article className="p-4 rounded-2xl bg-[#141414] border border-[#262626] space-y-2">
-          <div className="flex items-center justify-between text-text-secondary">
-            <span className="text-[11px] font-display font-bold uppercase tracking-wider">
-              Próxima Quincena
-            </span>
-            <CalendarClock className="w-4 h-4 text-accent-sand" />
-          </div>
-          <p className="font-display font-extrabold text-2xl text-text-primary tabular-nums-data">
-            {loading ? '—' : formatUsd(kpis.nextFortnightDueBcv)}
-          </p>
-          <p className="text-[11px] text-text-secondary tabular-nums-data">
-            {loading
-              ? '—'
-              : `${kpis.nextFortnightUnitsCount} ${
-                  kpis.nextFortnightUnitsCount === 1 ? 'cuota' : 'cuotas'
-                } en próximos 15 días`}
-          </p>
-        </article>
+          <button
+            type="button"
+            onClick={() =>
+              onNavigateToCobranza({
+                filter: 'quincena',
+                onlyActiveDebt: false,
+                searchQuery: '',
+              })
+            }
+            className="text-left p-3 sm:p-4 rounded-2xl bg-[#141414] border border-[#262626] hover:border-accent-sand/40 space-y-1.5 active:scale-[0.98] transition-transform duration-150 cursor-pointer"
+          >
+            <div className="flex items-center justify-between gap-1 text-text-secondary">
+              <span className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-display font-bold uppercase tracking-wider truncate">
+                <CalendarClock className="w-3.5 h-3.5 text-accent-sand shrink-0" />
+                <span className="truncate">Próx. Quincena</span>
+              </span>
+              <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-80" />
+            </div>
+            <p className="font-display font-extrabold text-lg sm:text-2xl text-text-primary tabular-nums-data truncate">
+              {loading ? '—' : formatUsd(kpis.nextFortnightDueBcv)}
+            </p>
+            <p className="text-[10px] sm:text-[11px] text-text-secondary tabular-nums-data truncate">
+              {loading
+                ? '—'
+                : `${kpis.nextFortnightUnitsCount} ${
+                    kpis.nextFortnightUnitsCount === 1 ? 'cuota' : 'cuotas'
+                  } (15 días)`}
+            </p>
+          </button>
+        </div>
 
-        <article className="p-4 rounded-2xl bg-[#141414] border border-[#262626] space-y-2">
+        {/* Ganancia Neta */}
+        <article className="p-3.5 sm:p-4 rounded-2xl bg-[#141414] border border-[#262626] space-y-1.5">
           <div className="flex items-center justify-between text-text-secondary">
             <span className="text-[11px] font-display font-bold uppercase tracking-wider">
               Ganancia Neta

@@ -13,8 +13,11 @@ import {
   useState,
 } from 'react';
 import { TRIGGER_SYNC_EVENT } from '../../lib/syncStatusBus';
-import { CobranzaView } from './components/CobranzaView';
-import { FinanzasDashboardView } from './components/FinanzasDashboardView';
+import { CobranzaView, type CobranzaFilter } from './components/CobranzaView';
+import {
+  FinanzasDashboardView,
+  type CobranzaNavigationOptions,
+} from './components/FinanzasDashboardView';
 import { LotesStockView } from './components/LotesStockView';
 import {
   buildCustomerRiskList,
@@ -103,6 +106,9 @@ const MAIN_TABS: Array<{
 
 export function FinanzasPage() {
   const [activeTab, setActiveTab] = useState<FinanzasMainTab>('resumen');
+  const [cobranzaFilter, setCobranzaFilter] = useState<CobranzaFilter>('all');
+  const [cobranzaSearchQuery, setCobranzaSearchQuery] = useState('');
+  const [cobranzaOnlyActiveDebt, setCobranzaOnlyActiveDebt] = useState(false);
   const [snapshot, setSnapshot] = useState<FinanzasSnapshot>({
     batches: [],
     units: [],
@@ -158,6 +164,23 @@ export function FinanzasPage() {
 
   useEffect(() => {
     let cancelled = false;
+
+    // Carga inmediata desde caché local IndexedDB para apertura instantánea offline-first
+    finanzasRepository
+      .getLocalSnapshot()
+      .then((localData) => {
+        if (cancelled) return;
+        const hasCachedData =
+          localData.batches.length > 0 ||
+          localData.units.length > 0 ||
+          localData.customers.length > 0;
+        if (hasCachedData) {
+          setSnapshot(localData);
+          setLoading(false);
+        }
+      })
+      .catch(() => undefined);
+
     finanzasRepository
       .getSnapshot()
       .then((data) => {
@@ -200,6 +223,16 @@ export function FinanzasPage() {
     setDailyBcvRate(nextRate);
     saveDailyBcvRate(nextRate);
   };
+
+  const handleNavigateToCobranza = useCallback(
+    (options: CobranzaNavigationOptions) => {
+      setCobranzaFilter(options.filter ?? 'all');
+      setCobranzaSearchQuery(options.searchQuery ?? '');
+      setCobranzaOnlyActiveDebt(Boolean(options.onlyActiveDebt));
+      setActiveTab('cobranza');
+    },
+    []
+  );
 
   const kpis = useMemo(
     () =>
@@ -389,7 +422,7 @@ export function FinanzasPage() {
                     : 'text-text-secondary hover:text-text-primary'
                 }`}
               >
-                <Icon className="hidden min-[400px]:block w-3.5 h-3.5 shrink-0" />
+                <Icon className="hidden sm:block w-3.5 h-3.5 shrink-0" />
                 <span className="whitespace-nowrap">{tab.label}</span>
                 {tab.id === 'cobranza' &&
                   !loading &&
@@ -436,6 +469,7 @@ export function FinanzasPage() {
           dailyBcvRate={dailyBcvRate}
           onDailyBcvRateChange={handleDailyBcvRateChange}
           onSelectCustomer={(cid) => setSelectedCustomerId(cid)}
+          onNavigateToCobranza={handleNavigateToCobranza}
           onEditPayment={(payment, sale) =>
             setEditingPaymentCtx({ payment, sale })
           }
@@ -451,6 +485,12 @@ export function FinanzasPage() {
           ledger={snapshot.ledger}
           dailyBcvRate={dailyBcvRate}
           loading={loading}
+          filter={cobranzaFilter}
+          onFilterChange={setCobranzaFilter}
+          searchQuery={cobranzaSearchQuery}
+          onSearchQueryChange={setCobranzaSearchQuery}
+          onlyActiveDebt={cobranzaOnlyActiveDebt}
+          onOnlyActiveDebtChange={setCobranzaOnlyActiveDebt}
           onSelectCustomer={(cid) => setSelectedCustomerId(cid)}
           onQuickPayment={(sale) => setPaymentModalSale(sale)}
         />
