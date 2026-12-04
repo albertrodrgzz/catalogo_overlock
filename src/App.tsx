@@ -1,6 +1,12 @@
 import { domAnimation, LazyMotion, MotionConfig } from 'framer-motion';
-import { lazy, Suspense } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { lazy, Suspense, useEffect } from 'react';
+import {
+  BrowserRouter,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+} from 'react-router-dom';
 import { EditorialBackdrop } from './components/ui/EditorialBackdrop';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { AuthProvider } from './context/AuthContext';
@@ -63,12 +69,50 @@ function AdminFallback() {
   );
 }
 
+function AdminManifestSync() {
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    const isAdminRoute = pathname.startsWith('/admin');
+    const existingManifest = document.querySelector<HTMLLinkElement>(
+      'link[rel="manifest"]'
+    );
+
+    if (isAdminRoute) {
+      if (!existingManifest) {
+        const link = document.createElement('link');
+        link.rel = 'manifest';
+        link.href = '/admin-manifest.webmanifest';
+        document.head.appendChild(link);
+      } else if (!existingManifest.href.endsWith('/admin-manifest.webmanifest')) {
+        existingManifest.href = '/admin-manifest.webmanifest';
+      }
+      return;
+    }
+
+    if (existingManifest) {
+      existingManifest.remove();
+    }
+
+    const suppressInstallPrompt = (e: Event) => {
+      e.preventDefault();
+    };
+    window.addEventListener('beforeinstallprompt', suppressInstallPrompt);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', suppressInstallPrompt);
+    };
+  }, [pathname]);
+
+  return null;
+}
+
 export function App() {
   return (
     <ErrorBoundary>
       <LazyMotion features={domAnimation} strict>
         <MotionConfig reducedMotion="user">
           <BrowserRouter>
+            <AdminManifestSync />
             <AuthProvider>
               <CartProvider>
                 <EditorialBackdrop />

@@ -23,7 +23,6 @@ function overlockServiceWorkerPlugin(): Plugin {
 
       const staticPublicAssets = [
         '/',
-        '/manifest.json',
         '/assets/emblema-192.png',
         '/assets/emblema-circular.png',
         '/assets/emblema-circular.webp',

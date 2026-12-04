@@ -1,10 +1,10 @@
 {
-  "id": "/admin/finanzas",
+  "id": "/admin",
   "name": "OVERLOCK Admin",
   "short_name": "OVERLOCK Admin",
   "description": "Panel privado ERP y Finanzas de OVERLOCK con operación offline-first.",
-  "start_url": "/admin/finanzas",
-  "scope": "/",
+  "start_url": "/admin",
+  "scope": "/admin",
   "display": "standalone",
   "background_color": "#0A0A0A",
   "theme_color": "#0A0A0A",

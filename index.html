@@ -10,8 +10,21 @@
     />
     <meta name="theme-color" content="#0A0A0A" />
 
-    <!-- PWA Basic Manifest & Icons (No Complex Service Worker) -->
-    <link rel="manifest" href="/manifest.json" />
+    <!-- PWA Admin Manifest (inyectado solo en /admin) & Icons -->
+    <script>
+      (function () {
+        if (window.location.pathname.startsWith('/admin')) {
+          var link = document.createElement('link');
+          link.rel = 'manifest';
+          link.href = '/admin-manifest.webmanifest';
+          document.head.appendChild(link);
+        } else {
+          window.addEventListener('beforeinstallprompt', function (e) {
+            e.preventDefault();
+          });
+        }
+      })();
+    </script>
     <link rel="icon" type="image/webp" href="/assets/emblema-circular.webp" />
     <link rel="apple-touch-icon" href="/assets/emblema-circular.webp" />
     <link rel="preload" as="image" href="/assets/logo-horizontal.webp" type="image/webp" />
