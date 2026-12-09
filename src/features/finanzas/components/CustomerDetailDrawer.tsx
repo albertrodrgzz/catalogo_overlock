@@ -1,3 +1,4 @@
+import { m } from 'framer-motion';
 import {
   Ban,
   DollarSign,
@@ -10,8 +11,10 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { useBodyScrollLock } from '../../../hooks/useBodyScrollLock';
 import { useModalBackHandler } from '../../../hooks/useModalBackHandler';
+import { ADMIN_MODAL_EASE } from '../../../utils/motion';
 import {
   buildCustomerConsolidatedWhatsappUrl,
   formatBs,
@@ -60,9 +63,8 @@ export function CustomerDetailDrawer({
   onDeletePayment,
 }: CustomerDetailDrawerProps) {
   const [openSaleMenuId, setOpenSaleMenuId] = useState<string | null>(null);
-  const [confirmCancelSaleId, setConfirmCancelSaleId] = useState<string | null>(
-    null
-  );
+  const [confirmCancelSale, setConfirmCancelSale] =
+    useState<SalesLedgerRow | null>(null);
   const [cancellingSaleId, setCancellingSaleId] = useState<string | null>(null);
   const [confirmDeletePayId, setConfirmDeletePayId] = useState<string | null>(
     null
@@ -147,7 +149,7 @@ export function CustomerDetailDrawer({
     setCancellingSaleId(sale.sale_id);
     try {
       await onCancelSale(sale.sale_id, sale.unit_id);
-      setConfirmCancelSaleId(null);
+      setConfirmCancelSale(null);
     } finally {
       setCancellingSaleId(null);
     }
@@ -167,17 +169,28 @@ export function CustomerDetailDrawer({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end sm:items-stretch sm:justify-end bg-black/80"
+    <m.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.22, ease: ADMIN_MODAL_EASE }}
+      className="fixed inset-0 z-50 flex items-end sm:items-stretch sm:justify-end bg-black/75 backdrop-blur-md"
       role="dialog"
       aria-modal="true"
       aria-labelledby="customer-drawer-title"
       onClick={onClose}
     >
-      <div
+      <m.div
+        initial={{ opacity: 0, x: 24, y: 16 }}
+        animate={{ opacity: 1, x: 0, y: 0 }}
+        exit={{ opacity: 0, x: 20, y: 16 }}
+        transition={{ duration: 0.26, ease: ADMIN_MODAL_EASE }}
         onClick={(e) => e.stopPropagation()}
-        className="w-full sm:max-w-lg max-h-[92vh] sm:max-h-full sm:h-full flex flex-col rounded-t-2xl sm:rounded-none sm:rounded-l-2xl bg-bg-surface border-t sm:border-t-0 sm:border-l border-border-subtle shadow-2xl"
+        className="w-full sm:max-w-lg max-h-[92dvh] sm:max-h-full sm:h-full flex flex-col rounded-t-3xl sm:rounded-none sm:rounded-l-2xl bg-bg-surface border-t sm:border-t-0 sm:border-l border-white/10 shadow-2xl overflow-hidden"
       >
+        <div className="sm:hidden flex justify-center pt-2.5 pb-1 shrink-0">
+          <span className="w-10 h-1 rounded-full bg-white/20" />
+        </div>
         {/* Header fijo */}
         <header className="px-5 py-4 border-b border-border-subtle flex items-start justify-between gap-3 shrink-0">
           <div className="min-w-0 space-y-0.5">
@@ -293,9 +306,6 @@ export function CustomerDetailDrawer({
                       )
                     )
                   );
-                  const isConfirmingCancel =
-                    confirmCancelSaleId === sale.sale_id;
-
                   return (
                     <article
                       key={sale.sale_id}
@@ -371,9 +381,7 @@ export function CustomerDetailDrawer({
                                   type="button"
                                   onClick={() => {
                                     setOpenSaleMenuId(null);
-                                    setConfirmCancelSaleId(
-                                      isConfirmingCancel ? null : sale.sale_id
-                                    );
+                                    setConfirmCancelSale(sale);
                                   }}
                                   className="w-full min-h-[38px] px-3 py-2 flex items-center gap-2 text-left text-xs text-status-agotado-text hover:bg-status-agotado-bg transition-colors"
                                 >
@@ -425,36 +433,6 @@ export function CustomerDetailDrawer({
                           <DollarSign className="w-3.5 h-3.5" />
                           <span>Registrar Abono</span>
                         </button>
-                      )}
-
-                      {isConfirmingCancel && (
-                        <div className="p-3 rounded-xl bg-status-agotado-bg border border-status-agotado/50 space-y-2 text-xs">
-                          <p className="text-status-agotado-text">
-                            ¿Anular esta venta? Se eliminarán{' '}
-                            <strong>{sale.payments_count}</strong> abonos
-                            asociados y la prenda volverá a{' '}
-                            <strong>Disponible</strong>.
-                          </p>
-                          <div className="flex justify-end gap-2">
-                            <button
-                              type="button"
-                              onClick={() => setConfirmCancelSaleId(null)}
-                              className="px-2.5 py-1 rounded-lg border border-border-subtle text-[11px] font-display font-bold uppercase text-text-secondary"
-                            >
-                              Cancelar
-                            </button>
-                            <button
-                              type="button"
-                              disabled={cancellingSaleId === sale.sale_id}
-                              onClick={() => void handleConfirmCancelSale(sale)}
-                              className="px-2.5 py-1 rounded-lg bg-status-agotado text-white text-[11px] font-display font-bold uppercase disabled:opacity-50"
-                            >
-                              {cancellingSaleId === sale.sale_id
-                                ? 'Anulando...'
-                                : 'Confirmar Anulación'}
-                            </button>
-                          </div>
-                        </div>
                       )}
                     </article>
                   );
@@ -579,7 +557,28 @@ export function CustomerDetailDrawer({
             )}
           </section>
         </div>
-      </div>
-    </div>
+      </m.div>
+
+      <ConfirmDialog
+        isOpen={Boolean(confirmCancelSale)}
+        variant="danger"
+        title="Anular Venta"
+        description={
+          confirmCancelSale
+            ? `¿Anular la venta de "${confirmCancelSale.model_name}"? Se eliminarán ${confirmCancelSale.payments_count} abonos asociados y la prenda volverá a Disponible.`
+            : ''
+        }
+        confirmLabel={
+          cancellingSaleId ? 'Anulando...' : 'Confirmar Anulación'
+        }
+        loading={Boolean(cancellingSaleId)}
+        onConfirm={() => {
+          if (confirmCancelSale) {
+            return handleConfirmCancelSale(confirmCancelSale);
+          }
+        }}
+        onCancel={() => setConfirmCancelSale(null)}
+      />
+    </m.div>
   );
 }

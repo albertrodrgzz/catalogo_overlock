@@ -1,3 +1,4 @@
+import { m } from 'framer-motion';
 import {
   AlertCircle,
   ArrowLeft,
@@ -20,6 +21,7 @@ import {
 import { generateSku } from '../../services/catalogService';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import { useModalBackHandler } from '../../hooks/useModalBackHandler';
+import { ADMIN_MODAL_EASE } from '../../utils/motion';
 import {
   formatFileBytes,
   imageStorage,
@@ -400,19 +402,30 @@ export function ProductFormModal({
   };
 
   return (
-    <div
+    <m.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.22, ease: ADMIN_MODAL_EASE }}
       role="dialog"
       aria-modal="true"
       aria-label={editingProduct ? 'Editar producto' : 'Nuevo producto'}
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/85 backdrop-blur-sm sm:p-4 overscroll-none touch-none"
+      className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/75 backdrop-blur-md md:p-4 overscroll-none touch-none"
       onClick={() => {
         if (!saving) onClose();
       }}
     >
-      <div
+      <m.div
+        initial={{ opacity: 0, y: 28, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: 20, scale: 0.98 }}
+        transition={{ duration: 0.26, ease: ADMIN_MODAL_EASE }}
         onClick={(e) => e.stopPropagation()}
-        className="w-full h-[94dvh] sm:h-auto sm:max-h-[92dvh] sm:max-w-2xl bg-bg-primary border border-border-subtle rounded-t-2xl sm:rounded-2xl flex flex-col overflow-hidden shadow-2xl touch-auto"
+        className="w-full h-[92dvh] md:h-auto md:max-h-[92dvh] md:max-w-2xl bg-bg-primary border border-white/10 rounded-t-3xl md:rounded-2xl flex flex-col overflow-hidden shadow-2xl touch-auto"
       >
+        <div className="md:hidden flex justify-center pt-2.5 pb-1 shrink-0">
+          <span className="w-10 h-1 rounded-full bg-white/20" />
+        </div>
         {/* Header */}
         <div className="shrink-0 h-14 px-4 sm:px-6 border-b border-border-subtle flex items-center justify-between">
           <h2 className="font-display font-extrabold text-base uppercase tracking-tight text-text-primary">
@@ -429,12 +442,15 @@ export function ProductFormModal({
           </button>
         </div>
 
-        {/* Form Body */}
+        {/* Form Body + Sticky Footer */}
         <form
           onSubmit={handleSubmit}
-          className="flex-1 overflow-y-auto overscroll-contain px-4 sm:px-6 py-4 space-y-5"
-          style={{ WebkitOverflowScrolling: 'touch' }}
+          className="flex-1 min-h-0 flex flex-col overflow-hidden"
         >
+          <div
+            className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-6 py-4 space-y-5"
+            style={{ WebkitOverflowScrolling: 'touch' }}
+          >
           {/* Nombre + Colección */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div className="relative space-y-1.5">
@@ -963,9 +979,10 @@ export function ProductFormModal({
               {errorMsg}
             </p>
           )}
+          </div>
 
-          {/* Footer Buttons */}
-          <div className="pt-2 border-t border-border-subtle flex items-center justify-end gap-2.5">
+          {/* Sticky Footer Buttons */}
+          <div className="shrink-0 px-4 sm:px-6 py-3.5 bg-bg-primary border-t border-border-subtle flex items-center justify-end gap-2.5">
             <button
               type="button"
               disabled={saving}
@@ -992,7 +1009,7 @@ export function ProductFormModal({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+      </m.div>
+    </m.div>
   );
 }

@@ -1,7 +1,6 @@
-import { ArrowLeftRight, CheckCircle2, X } from 'lucide-react';
+import { ArrowLeftRight, CheckCircle2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { useBodyScrollLock } from '../../../hooks/useBodyScrollLock';
-import { useModalBackHandler } from '../../../hooks/useModalBackHandler';
+import { AdminModalShell } from '../../../components/ui/AdminModalShell';
 import { formatBs, formatUsd, getLocalTodayIso } from '../domain/calculations';
 import type {
   PaymentMethod,
@@ -43,9 +42,6 @@ export function RegisterPaymentModal({
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
-  useBodyScrollLock(isOpen);
-  useModalBackHandler(isOpen, onClose);
 
   const numericRate = Number(rateInput) > 0 ? Number(rateInput) : safeRate;
   const rawAmount = Number(amountInput) || 0;
@@ -116,36 +112,38 @@ export function RegisterPaymentModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 p-0 sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="register-payment-title"
-    >
-      <div className="w-full sm:max-w-md max-h-[92vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-bg-surface border border-border-subtle shadow-2xl">
-        <div className="sticky top-0 z-10 px-5 py-4 bg-bg-surface border-b border-border-subtle flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <h2
-              id="register-payment-title"
-              className="font-display font-extrabold text-sm uppercase tracking-wider text-text-primary truncate"
-            >
-              Registrar Abono
-            </h2>
-            <p className="text-[11px] text-text-secondary truncate">
-              {sale.customer_name} · {sale.model_name}
-            </p>
-          </div>
+    <AdminModalShell
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Registrar Abono"
+      subtitle={`${sale.customer_name} · ${sale.model_name}`}
+      titleId="register-payment-title"
+      maxWidthClassName="md:max-w-md"
+      zIndexClassName="z-[60]"
+      disableClose={saving}
+      asForm
+      onSubmit={handleSubmit}
+      footer={
+        <>
           <button
             type="button"
+            disabled={saving}
             onClick={onClose}
-            aria-label="Cerrar modal"
-            className="p-2 rounded-lg text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors"
+            className="min-h-[40px] px-4 rounded-xl border border-border-subtle text-xs font-display font-bold uppercase tracking-wider text-text-secondary hover:text-text-primary transition-colors disabled:opacity-40"
           >
-            <X className="w-4 h-4" />
+            Cancelar
           </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="p-5 space-y-4">
+          <button
+            type="submit"
+            disabled={saving}
+            className="min-h-[40px] inline-flex items-center gap-1.5 px-4 rounded-xl bg-accent-sand text-accent-ink text-xs font-display font-extrabold uppercase tracking-wider hover:opacity-90 disabled:opacity-50 transition-opacity"
+          >
+            <CheckCircle2 className="w-4 h-4" />
+            <span>{saving ? 'Guardando...' : 'Confirmar Abono'}</span>
+          </button>
+        </>
+      }
+    >
           {errorMsg && (
             <div className="p-3 rounded-xl bg-status-agotado-bg border border-status-agotado/40 text-xs text-status-agotado-text">
               {errorMsg}
@@ -309,26 +307,6 @@ export function RegisterPaymentModal({
               />
             </label>
           </div>
-
-          <div className="flex items-center justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2.5 rounded-xl border border-border-subtle text-xs font-display font-bold uppercase tracking-wider text-text-secondary hover:text-text-primary transition-colors"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-accent-sand text-accent-ink text-xs font-display font-extrabold uppercase tracking-wider hover:opacity-90 disabled:opacity-50 transition-opacity"
-            >
-              <CheckCircle2 className="w-4 h-4" />
-              <span>{saving ? 'Guardando...' : 'Confirmar Abono'}</span>
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+    </AdminModalShell>
   );
 }

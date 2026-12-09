@@ -12,6 +12,7 @@ import {
   useMemo,
   useState,
 } from 'react';
+import { ToastStack, type ToastItem } from '../../components/ui/Toast';
 import { TRIGGER_SYNC_EVENT } from '../../lib/syncStatusBus';
 import { CobranzaView, type CobranzaFilter } from './components/CobranzaView';
 import {
@@ -123,7 +124,18 @@ export function FinanzasPage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+
+  const setToastMsg = useCallback((message: string) => {
+    setToasts((prev) => [
+      ...prev.slice(-2),
+      { id: crypto.randomUUID(), message, variant: 'success' },
+    ]);
+  }, []);
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((item) => item.id !== id));
+  }, []);
 
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(
     null
@@ -212,12 +224,6 @@ export function FinanzasPage() {
       window.removeEventListener(TRIGGER_SYNC_EVENT, handleSyncTrigger);
     };
   }, [loadSnapshot]);
-
-  useEffect(() => {
-    if (!toastMsg) return;
-    const timer = window.setTimeout(() => setToastMsg(null), 4000);
-    return () => window.clearTimeout(timer);
-  }, [toastMsg]);
 
   const handleDailyBcvRateChange = (nextRate: number) => {
     setDailyBcvRate(nextRate);
@@ -443,14 +449,7 @@ export function FinanzasPage() {
         </nav>
       </div>
 
-      {toastMsg && (
-        <div
-          role="status"
-          className="fixed top-4 inset-x-4 sm:left-auto sm:right-6 sm:max-w-md z-[70] p-3.5 rounded-2xl bg-bg-surface border border-status-inmediata/50 shadow-2xl text-xs font-medium text-status-inmediata-text"
-        >
-          {toastMsg}
-        </div>
-      )}
+      <ToastStack items={toasts} onDismiss={dismissToast} position="top" />
 
       {errorMsg && (
         <div
