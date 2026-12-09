@@ -13,6 +13,7 @@ export interface LocalSaleRecord {
   id: string;
   unit_id: string;
   customer_id: string;
+  sale_group_id?: string | null;
   total_price_bcv: number;
   payment_mode: PaymentMode;
   installment_count: number;
@@ -28,9 +29,15 @@ export type SyncEntity =
   | 'customers'
   | 'sales'
   | 'payments'
-  | 'products_stock';
+  | 'products_stock'
+  | 'multi_sale';
 
-export type SyncAction = 'upsert' | 'update' | 'delete' | 'decrement_stock';
+export type SyncAction =
+  | 'upsert'
+  | 'update'
+  | 'delete'
+  | 'decrement_stock'
+  | 'register_multi_sale';
 
 export type SyncQueueStatus = 'pending' | 'syncing' | 'failed';
 

@@ -33,8 +33,8 @@ import type {
   FinanzasSnapshot,
   InventoryUnit,
   PaymentRecord,
+  RegisterMultiSaleInput,
   RegisterPaymentInput,
-  RegisterSaleInput,
   SalesLedgerRow,
   UpdateCustomerInput,
   UpdateInventoryUnitInput,
@@ -143,9 +143,10 @@ export function FinanzasPage() {
   const [newBatchOpen, setNewBatchOpen] = useState(false);
   const [unitModalBatch, setUnitModalBatch] = useState<Batch | null>(null);
   const [editingUnit, setEditingUnit] = useState<InventoryUnit | null>(null);
-  const [saleModalUnit, setSaleModalUnit] = useState<InventoryUnit | null>(
-    null
-  );
+  const [saleModalState, setSaleModalState] = useState<{
+    isOpen: boolean;
+    initialUnit: InventoryUnit | null;
+  } | null>(null);
   const [paymentModalSale, setPaymentModalSale] =
     useState<SalesLedgerRow | null>(null);
   const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null);
@@ -319,15 +320,30 @@ export function FinanzasPage() {
     setToastMsg('Datos del cliente actualizados.');
   };
 
-  const handleRegisterSale = async (input: RegisterSaleInput) => {
-    const { catalogStockDecremented } =
-      await finanzasRepository.registerUnitSale(input);
+  const handleRegisterMultiSale = async (input: RegisterMultiSaleInput) => {
+    const result = await finanzasRepository.registerMultiSale(input);
     await loadSnapshot();
-    setToastMsg(
-      catalogStockDecremented
-        ? 'Operación registrada y stock público descontado automáticamente.'
-        : 'Operación registrada correctamente.'
-    );
+    const label =
+      result.itemsCount === 1
+        ? `Venta registrada ($${result.totalUsd.toFixed(2)} BCV)`
+        : `${result.itemsCount} prendas registradas ($${result.totalUsd.toFixed(2)} BCV)`;
+    const stockNote =
+      result.catalogStockDecrementedCount > 0
+        ? ` · Stock descontado`
+        : '';
+
+    setToasts((prev) => [
+      ...prev.slice(-2),
+      {
+        id: crypto.randomUUID(),
+        message: `${label}${stockNote}`,
+        variant: 'success',
+        action: {
+          label: 'Ver cliente',
+          onClick: () => setSelectedCustomerId(input.customerId),
+        },
+      },
+    ]);
   };
 
   const handleUpdateSale = async (
@@ -504,11 +520,11 @@ export function FinanzasPage() {
           loading={loading}
           onOpenNewBatch={() => setNewBatchOpen(true)}
           onOpenQuickSale={() => {
-            const firstAvailable = snapshot.units.find(
+            const hasAvailable = snapshot.units.some(
               (u) => u.status === 'disponible'
             );
-            if (firstAvailable) {
-              setSaleModalUnit(firstAvailable);
+            if (hasAvailable) {
+              setSaleModalState({ isOpen: true, initialUnit: null });
             } else {
               setToastMsg(
                 'No hay prendas disponibles para vender. Agrega una prenda a un lote primero.'
@@ -516,7 +532,9 @@ export function FinanzasPage() {
             }
           }}
           onOpenNewUnit={(batch) => setUnitModalBatch(batch)}
-          onOpenRegisterSale={(unit) => setSaleModalUnit(unit)}
+          onOpenRegisterSale={(unit) =>
+            setSaleModalState({ isOpen: true, initialUnit: unit })
+          }
           onEditUnit={(unit) => setEditingUnit(unit)}
           onDeleteUnit={handleDeleteUnit}
           onSelectCustomer={(cid) => setSelectedCustomerId(cid)}
@@ -571,17 +589,19 @@ export function FinanzasPage() {
           />
         )}
 
-        {saleModalUnit && (
+        {saleModalState?.isOpen && (
           <RegisterSaleModal
             isOpen
-            unit={saleModalUnit}
+            initialUnit={saleModalState.initialUnit}
+            availableUnits={snapshot.units}
+            batches={snapshot.batches}
             customers={snapshot.customers}
             customerRisks={customerRisks}
             catalogProducts={snapshot.catalogProducts}
             dailyBcvRate={dailyBcvRate}
-            onClose={() => setSaleModalUnit(null)}
+            onClose={() => setSaleModalState(null)}
             onCreateCustomer={handleCreateCustomer}
-            onRegisterSale={handleRegisterSale}
+            onRegisterMultiSale={handleRegisterMultiSale}
           />
         )}
 

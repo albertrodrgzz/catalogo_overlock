@@ -1,6 +1,10 @@
 import { isMockMode, mockStorage, supabase } from '../../../lib/supabase';
 import type { SizeKey } from '../../../types';
-import { calculateBatchCost, getLocalTodayIso } from '../domain/calculations';
+import {
+  calculateBatchCost,
+  distributeInitialPayment,
+  getLocalTodayIso,
+} from '../domain/calculations';
 import type {
   Batch,
   CatalogProductSummary,
@@ -12,6 +16,7 @@ import type {
   InventoryUnit,
   PaymentMode,
   PaymentRecord,
+  RegisterMultiSaleInput,
   RegisterPaymentInput,
   RegisterSaleInput,
   UnitStatus,
@@ -638,6 +643,225 @@ export const finanzasRepository = {
 
     await flushSyncQueue();
     return { catalogStockDecremented };
+  },
+
+  async registerMultiSale(input: RegisterMultiSaleInput): Promise<{
+    saleGroupId: string;
+    itemsCount: number;
+    totalUsd: number;
+    catalogStockDecrementedCount: number;
+  }> {
+    const {
+      customerId,
+      intent,
+      totalInitialPaymentUsd,
+      distributionMode,
+      bcvRateUsed,
+      paymentMethod,
+      installmentAmountBcv,
+      nextDueDate,
+      notes,
+      items,
+    } = input;
+
+    if (items.length === 0) {
+      throw new Error('Selecciona al menos una prenda para registrar.');
+    }
+
+    const totalUsd = Number(
+      items
+        .reduce((sum, item) => sum + (Number(item.salePriceUsd) || 0), 0)
+        .toFixed(2)
+    );
+    const effectiveTotalPaid =
+      intent === 'contado'
+        ? totalUsd
+        : Math.max(0, Number(totalInitialPaymentUsd) || 0);
+
+    const distributed = distributeInitialPayment(
+      items.map((item) => ({
+        unitId: item.unit.id,
+        salePriceUsd: item.salePriceUsd,
+      })),
+      effectiveTotalPaid,
+      distributionMode
+    );
+
+    const paymentMode: PaymentMode =
+      intent === 'apartada' ? 'cuotas' : intent;
+    const saleGroupId = crypto.randomUUID();
+    const now = new Date().toISOString();
+    const today = getLocalTodayIso();
+    const cleanNote =
+      notes.trim() ||
+      (items.length > 1
+        ? 'Registro multi-prenda desde /admin/finanzas'
+        : 'Registro inicial desde /admin/finanzas');
+
+    const localSales: LocalSaleRecord[] = [];
+    const localPayments: PaymentRecord[] = [];
+    const unitUpdates: Array<{
+      id: string;
+      status: UnitStatus;
+      product_id: string | null;
+    }> = [];
+    const rpcItems: Array<Record<string, unknown>> = [];
+    const fallbackSales: Array<Record<string, unknown>> = [];
+    const fallbackUnitUpdates: Array<{
+      id: string;
+      updates: Record<string, unknown>;
+    }> = [];
+    const fallbackPayments: Array<Record<string, unknown>> = [];
+    const stockDecrements: Array<{ productId: string; sizeKey: SizeKey }> = [];
+
+    items.forEach((item, idx) => {
+      const dist = distributed[idx];
+      const salePrice = dist.salePriceUsd;
+      const initialPaid = dist.initialPaymentUsd;
+      const isSettled = initialPaid >= salePrice;
+
+      const nextUnitStatus: UnitStatus = isSettled
+        ? 'pagada'
+        : intent === 'apartada'
+          ? 'apartada'
+          : 'en_cuotas';
+
+      const effectiveProductId = item.linkedProductId;
+      const saleId = crypto.randomUUID();
+      const paymentId = crypto.randomUUID();
+
+      const saleRecord: LocalSaleRecord = {
+        id: saleId,
+        unit_id: item.unit.id,
+        customer_id: customerId,
+        sale_group_id: saleGroupId,
+        total_price_bcv: salePrice,
+        payment_mode: paymentMode,
+        installment_count: paymentMode === 'cuotas' ? 2 : 1,
+        installment_amount_bcv:
+          paymentMode === 'cuotas' ? installmentAmountBcv : null,
+        next_due_date: isSettled ? null : nextDueDate,
+        created_at: now,
+        updated_at: now,
+      };
+      localSales.push(saleRecord);
+
+      const { sale_group_id: _omittedForFallback, ...fallbackSale } =
+        saleRecord;
+      fallbackSales.push(fallbackSale);
+
+      unitUpdates.push({
+        id: item.unit.id,
+        status: nextUnitStatus,
+        product_id: effectiveProductId,
+      });
+      fallbackUnitUpdates.push({
+        id: item.unit.id,
+        updates: {
+          status: nextUnitStatus,
+          product_id: effectiveProductId,
+        },
+      });
+
+      if (initialPaid > 0) {
+        const payRecord: PaymentRecord = {
+          id: paymentId,
+          sale_id: saleId,
+          payment_date: today,
+          amount_bcv: initialPaid,
+          amount_bs: Number((initialPaid * bcvRateUsed).toFixed(2)),
+          bcv_rate_used: bcvRateUsed,
+          method: paymentMethod,
+          notes: cleanNote,
+          created_at: now,
+        };
+        localPayments.push(payRecord);
+        fallbackPayments.push(payRecord as unknown as Record<string, unknown>);
+      }
+
+      rpcItems.push({
+        unit_id: item.unit.id,
+        sale_id: saleId,
+        payment_id: paymentId,
+        linked_product_id: effectiveProductId,
+        sale_price_usd: salePrice,
+        initial_payment_usd: initialPaid,
+      });
+    });
+
+    await finanzasDb.transaction(
+      'rw',
+      [
+        finanzasDb.sales,
+        finanzasDb.payments,
+        finanzasDb.inventory_units,
+      ],
+      async () => {
+        await finanzasDb.sales.bulkPut(localSales);
+        if (localPayments.length > 0) {
+          await finanzasDb.payments.bulkPut(localPayments);
+        }
+        for (const u of unitUpdates) {
+          await finanzasDb.inventory_units.update(u.id, {
+            status: u.status,
+            product_id: u.product_id,
+            updated_at: now,
+          });
+        }
+      }
+    );
+
+    let catalogStockDecrementedCount = 0;
+    for (const item of items) {
+      const sizeKey = toSizeKey(item.unit.size);
+      if (item.linkedProductId && sizeKey) {
+        const decremented = await decrementLocalCatalogMirror(
+          item.linkedProductId,
+          sizeKey
+        );
+        if (decremented) {
+          catalogStockDecrementedCount += 1;
+          stockDecrements.push({
+            productId: item.linkedProductId,
+            sizeKey,
+          });
+        }
+      }
+    }
+
+    await enqueueSyncItem('multi_sale', 'register_multi_sale', {
+      rpcArgs: {
+        p_customer_id: customerId,
+        p_payment_mode: paymentMode,
+        p_next_due_date:
+          intent === 'contado' || effectiveTotalPaid >= totalUsd
+            ? null
+            : nextDueDate || null,
+        p_payment_method: paymentMethod,
+        p_bcv_rate_used: Number(bcvRateUsed.toFixed(4)),
+        p_notes: cleanNote,
+        p_distribution_mode: distributionMode,
+        p_intent: intent,
+        p_installment_amount_bcv:
+          paymentMode === 'cuotas' ? installmentAmountBcv : null,
+        p_items: rpcItems,
+      },
+      fallback: {
+        sales: fallbackSales,
+        unitUpdates: fallbackUnitUpdates,
+        payments: fallbackPayments,
+      },
+      stockDecrements,
+    });
+
+    await flushSyncQueue();
+
+    return {
+      saleGroupId,
+      itemsCount: items.length,
+      totalUsd,
+      catalogStockDecrementedCount,
+    };
   },
 
   async registerPayment(

@@ -119,6 +119,87 @@ async function processSyncItem(item: SyncQueueItem): Promise<void> {
         String(item.payload.productId),
         String(item.payload.sizeKey) as SizeKey
       );
+    } else if (
+      item.entity === 'multi_sale' &&
+      item.action === 'register_multi_sale'
+    ) {
+      const decrements = Array.isArray(item.payload.stockDecrements)
+        ? (item.payload.stockDecrements as Array<{
+            productId: string;
+            sizeKey: SizeKey;
+          }>)
+        : [];
+      for (const dec of decrements) {
+        await applyStockDecrementMock(dec.productId, dec.sizeKey);
+      }
+    }
+    return;
+  }
+
+  if (item.entity === 'multi_sale' && item.action === 'register_multi_sale') {
+    const rpcArgs = item.payload.rpcArgs as Record<string, unknown> | undefined;
+    const stockDecrements = Array.isArray(item.payload.stockDecrements)
+      ? (item.payload.stockDecrements as Array<{
+          productId: string;
+          sizeKey: SizeKey;
+        }>)
+      : [];
+
+    if (rpcArgs) {
+      const { error: rpcError } = await supabase.rpc(
+        'register_multi_sale',
+        rpcArgs
+      );
+      if (rpcError) {
+        const msg = `${rpcError.code ?? ''} ${rpcError.message ?? ''}`.toLowerCase();
+        const isMissingRpc =
+          rpcError.code === 'PGRST202' ||
+          rpcError.code === '42883' ||
+          msg.includes('register_multi_sale');
+
+        if (!isMissingRpc) {
+          throw rpcError;
+        }
+
+        console.warn(
+          '[OVERLOCK] RPC register_multi_sale no encontrada en Supabase; usando fallback secuencial.'
+        );
+        const fallback = item.payload.fallback as
+          | {
+              sales: Array<Record<string, unknown>>;
+              unitUpdates: Array<{
+                id: string;
+                updates: Record<string, unknown>;
+              }>;
+              payments: Array<Record<string, unknown>>;
+            }
+          | undefined;
+        if (fallback) {
+          for (const sale of fallback.sales) {
+            const { error } = await supabase
+              .from('sales')
+              .upsert(sale, { onConflict: 'id', ignoreDuplicates: true });
+            if (error) throw error;
+          }
+          for (const u of fallback.unitUpdates) {
+            const { error } = await supabase
+              .from('inventory_units')
+              .update(u.updates)
+              .eq('id', u.id);
+            if (error) throw error;
+          }
+          for (const pay of fallback.payments) {
+            const { error } = await supabase
+              .from('payments')
+              .upsert(pay, { onConflict: 'id', ignoreDuplicates: true });
+            if (error) throw error;
+          }
+        }
+      }
+    }
+
+    for (const dec of stockDecrements) {
+      await applyStockDecrementRemote(dec.productId, dec.sizeKey);
     }
     return;
   }

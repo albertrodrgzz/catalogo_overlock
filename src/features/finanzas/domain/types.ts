@@ -116,6 +116,27 @@ export type SaleOperationIntent =
   | 'pago_unico'
   | 'apartada';
 
+export type PaymentDistributionMode = 'cascade' | 'proportional';
+
+export interface MultiSaleItemInput {
+  unit: InventoryUnit;
+  linkedProductId: string | null;
+  salePriceUsd: number;
+}
+
+export interface RegisterMultiSaleInput {
+  customerId: string;
+  intent: SaleOperationIntent;
+  totalInitialPaymentUsd: number;
+  distributionMode: PaymentDistributionMode;
+  bcvRateUsed: number;
+  paymentMethod: PaymentMethod;
+  installmentAmountBcv: number | null;
+  nextDueDate: string | null;
+  notes: string;
+  items: MultiSaleItemInput[];
+}
+
 export interface RegisterSaleInput {
   unit: InventoryUnit;
   customerId: string;

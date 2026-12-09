@@ -5,6 +5,7 @@ import type {
   DebtorSummary,
   ExecutiveKpis,
   InventoryUnit,
+  PaymentDistributionMode,
   SalesLedgerRow,
 } from './types';
 
@@ -597,4 +598,91 @@ export function scoreProductMatch(
   }
 
   return matchedTokens > 0 ? matchedTokens * 20 : 0;
+}
+
+export interface DistributedSaleItem {
+  unitId: string;
+  salePriceUsd: number;
+  initialPaymentUsd: number;
+  pendingUsd: number;
+}
+
+/**
+ * Distribuye un abono inicial entre N prendas con exactitud de 2 decimales.
+ * - `cascade` (FIFO): cubre primero la prenda 1 al 100%, luego la prenda 2, etc.
+ * - `proportional`: prorratea según el precio de cada prenda (ideal para apartados).
+ */
+export function distributeInitialPayment(
+  items: Array<{ unitId: string; salePriceUsd: number }>,
+  totalInitialPaymentUsd: number,
+  mode: PaymentDistributionMode = 'cascade'
+): DistributedSaleItem[] {
+  if (items.length === 0) return [];
+
+  const cleanItems = items.map((item) => ({
+    unitId: item.unitId,
+    salePriceUsd: Math.max(0, round2(Number(item.salePriceUsd) || 0)),
+  }));
+
+  const totalPrice = round2(
+    cleanItems.reduce((sum, item) => sum + item.salePriceUsd, 0)
+  );
+  const clampedPayment = Math.min(
+    totalPrice,
+    Math.max(0, round2(Number(totalInitialPaymentUsd) || 0))
+  );
+
+  if (mode === 'cascade' || totalPrice <= 0 || clampedPayment <= 0) {
+    let remaining = clampedPayment;
+    return cleanItems.map((item) => {
+      const alloc = round2(Math.min(item.salePriceUsd, remaining));
+      remaining = round2(remaining - alloc);
+      return {
+        unitId: item.unitId,
+        salePriceUsd: item.salePriceUsd,
+        initialPaymentUsd: alloc,
+        pendingUsd: round2(item.salePriceUsd - alloc),
+      };
+    });
+  }
+
+  // Prorrateo exacto al centavo con distribución del resto por mayor fracción
+  const rawEntries = cleanItems.map((item, index) => {
+    const exactCents = ((item.salePriceUsd / totalPrice) * clampedPayment) * 100;
+    const maxCents = Math.round(item.salePriceUsd * 100);
+    const flooredCents = Math.min(maxCents, Math.floor(exactCents + 1e-9));
+    return {
+      index,
+      unitId: item.unitId,
+      salePriceUsd: item.salePriceUsd,
+      maxCents,
+      cents: flooredCents,
+      fraction: exactCents - Math.floor(exactCents + 1e-9),
+    };
+  });
+
+  const targetCents = Math.round(clampedPayment * 100);
+  const assignedCents = rawEntries.reduce((sum, entry) => sum + entry.cents, 0);
+  let remainderCents = targetCents - assignedCents;
+
+  if (remainderCents > 0) {
+    const byFraction = [...rawEntries].sort((a, b) => b.fraction - a.fraction);
+    for (const entry of byFraction) {
+      if (remainderCents <= 0) break;
+      if (entry.cents < entry.maxCents) {
+        entry.cents += 1;
+        remainderCents -= 1;
+      }
+    }
+  }
+
+  return rawEntries.map((entry) => {
+    const initialPaymentUsd = round2(entry.cents / 100);
+    return {
+      unitId: entry.unitId,
+      salePriceUsd: entry.salePriceUsd,
+      initialPaymentUsd,
+      pendingUsd: round2(entry.salePriceUsd - initialPaymentUsd),
+    };
+  });
 }
