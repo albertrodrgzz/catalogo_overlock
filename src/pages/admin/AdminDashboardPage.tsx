@@ -163,13 +163,13 @@ export function AdminDashboardPage() {
 
   return (
     <div className="space-y-5">
-      {/* Cabecera compacta + selector rápido de rango */}
-      <div className="flex items-center justify-between gap-3">
+      {/* Cabecera compacta + selector rápido de rango en dos filas limpias en móvil */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
           <h1 className="font-display font-extrabold text-xl uppercase tracking-tight text-text-primary">
             Resumen y Demanda
           </h1>
-          <p className="text-xs text-text-secondary truncate">
+          <p className="text-xs text-text-secondary">
             Inventario e intención real de compra
           </p>
         </div>
@@ -177,7 +177,7 @@ export function AdminDashboardPage() {
         <div
           role="group"
           aria-label="Rango de fechas"
-          className="grid grid-cols-3 p-0.5 rounded-xl bg-[#141414] border border-[#262626] shrink-0"
+          className="grid grid-cols-3 p-0.5 rounded-xl bg-[#141414] border border-[#262626] self-start sm:self-auto shrink-0"
         >
           {DATE_RANGES.map((opt) => {
             const active = range === opt.value;

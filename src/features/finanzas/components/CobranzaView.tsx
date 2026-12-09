@@ -307,8 +307,8 @@ export function CobranzaView({
           </div>
         </div>
 
-        {/* 1 sola fila fija de filtros rápidos (sin scroll horizontal) */}
-        <div className="grid grid-cols-4 gap-1.5">
+        {/* 1 sola fila horizontal desplazable de filtros rápidos */}
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar whitespace-nowrap pb-0.5">
           {(
             [
               { id: 'all', label: 'Todos', count: filterCounts.all },
@@ -326,7 +326,7 @@ export function CobranzaView({
                   onFilterChange(opt.id);
                   if (onlyActiveDebt) onOnlyActiveDebtChange(false);
                 }}
-                className={`px-1.5 py-2 rounded-xl text-[10px] sm:text-[11px] font-display font-bold uppercase tracking-wider border text-center transition-colors tabular-nums-data truncate ${
+                className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-display font-bold uppercase tracking-wider border transition-colors ${
                   active
                     ? opt.id === 'vencidos'
                       ? 'bg-status-agotado-bg text-status-agotado-text border-status-agotado/60'
@@ -334,7 +334,18 @@ export function CobranzaView({
                     : 'bg-[#141414] text-text-secondary border-[#262626] hover:text-text-primary'
                 }`}
               >
-                {opt.label} ({opt.count})
+                <span>{opt.label}</span>
+                <span
+                  className={`px-1.5 py-0.2 rounded-full text-[10px] font-extrabold tabular-nums tabular-nums-data ${
+                    active
+                      ? opt.id === 'vencidos'
+                        ? 'bg-status-agotado/25 text-status-agotado-text'
+                        : 'bg-accent-ink/15 text-accent-ink'
+                      : 'bg-bg-primary text-text-secondary'
+                  }`}
+                >
+                  {opt.count}
+                </span>
               </button>
             );
           })}

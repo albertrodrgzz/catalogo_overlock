@@ -504,6 +504,18 @@ export function FinanzasPage() {
           catalogProducts={snapshot.catalogProducts}
           loading={loading}
           onOpenNewBatch={() => setNewBatchOpen(true)}
+          onOpenQuickSale={() => {
+            const firstAvailable = snapshot.units.find(
+              (u) => u.status === 'disponible'
+            );
+            if (firstAvailable) {
+              setSaleModalUnit(firstAvailable);
+            } else {
+              setToastMsg(
+                'No hay prendas disponibles para vender. Agrega una prenda a un lote primero.'
+              );
+            }
+          }}
           onOpenNewUnit={(batch) => setUnitModalBatch(batch)}
           onOpenRegisterSale={(unit) => setSaleModalUnit(unit)}
           onEditUnit={(unit) => setEditingUnit(unit)}

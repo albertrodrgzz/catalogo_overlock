@@ -344,11 +344,11 @@ export function AdminLayout() {
           {!appLockEnabled &&
             !bannerDismissed &&
             location.pathname !== '/admin/config' && (
-              <div className="mb-4 p-3 rounded-2xl bg-[#141414] border border-accent-sand/30 flex items-center justify-between gap-3 text-xs">
-                <div className="flex items-center gap-2.5 min-w-0">
+              <div className="mb-4 p-3 rounded-2xl bg-[#141414] border border-accent-sand/30 flex items-center justify-between gap-2.5 text-xs">
+                <div className="flex items-center gap-2 min-w-0">
                   <ShieldCheck className="w-4 h-4 text-accent-sand shrink-0" />
-                  <p className="text-text-secondary truncate">
-                    Configura tu <strong className="text-text-primary">PIN o Huella</strong> para bloquear la app sin perder acceso offline.
+                  <p className="text-xs text-text-secondary min-w-0">
+                    Activa <strong className="text-text-primary">PIN o huella</strong>
                   </p>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">

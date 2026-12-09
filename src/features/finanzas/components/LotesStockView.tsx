@@ -35,6 +35,7 @@ interface LotesStockViewProps {
   catalogProducts: CatalogProductSummary[];
   loading: boolean;
   onOpenNewBatch: () => void;
+  onOpenQuickSale: () => void;
   onOpenNewUnit: (batch: Batch) => void;
   onOpenRegisterSale: (unit: InventoryUnit) => void;
   onEditUnit: (unit: InventoryUnit) => void;
@@ -85,6 +86,7 @@ export function LotesStockView({
   catalogProducts,
   loading,
   onOpenNewBatch,
+  onOpenQuickSale,
   onOpenNewUnit,
   onOpenRegisterSale,
   onEditUnit,
@@ -311,9 +313,9 @@ export function LotesStockView({
           })}
         </div>
 
-        {/* Fila 2: Buscador único + selector compacto de Lote + botón compacto + Lote */}
-        <div className="flex items-center gap-1.5">
-          <div className="relative flex-1 min-w-0">
+        {/* Fila 2: Buscador + selector de Lote + acciones (+ Lote / + Venta) */}
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5">
+          <div className="relative flex-1 min-w-[160px]">
             <Search className="w-3.5 h-3.5 text-text-secondary absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
@@ -338,7 +340,7 @@ export function LotesStockView({
             aria-label="Filtrar por lote"
             value={batchFilter}
             onChange={(e) => setBatchFilter(e.target.value)}
-            className="h-9 px-2 rounded-xl bg-[#141414] border border-[#262626] text-[11px] font-display font-bold text-text-primary focus:border-accent-sand/60 focus:outline-none shrink-0 max-w-[96px] sm:max-w-[140px]"
+            className="h-9 px-2 rounded-xl bg-[#141414] border border-[#262626] text-[11px] font-display font-bold text-text-primary focus:border-accent-sand/60 focus:outline-none shrink-0 max-w-[100px] sm:max-w-[140px]"
           >
             <option value="all">Lotes</option>
             {batches.map((b) => (
@@ -348,14 +350,25 @@ export function LotesStockView({
             ))}
           </select>
 
-          <button
-            type="button"
-            onClick={onOpenNewBatch}
-            className="inline-flex items-center justify-center gap-1 h-9 px-2.5 sm:px-3 rounded-xl bg-accent-sand text-accent-ink text-[11px] font-display font-extrabold uppercase tracking-wider hover:opacity-90 transition-opacity shrink-0 whitespace-nowrap"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Lote</span>
-          </button>
+          <div className="flex items-center gap-1.5 w-full sm:w-auto justify-end shrink-0">
+            <button
+              type="button"
+              onClick={onOpenNewBatch}
+              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1 h-9 px-3 rounded-xl bg-[#141414] border border-[#262626] text-text-primary text-[11px] font-display font-extrabold uppercase tracking-wider hover:border-accent-sand/50 transition-colors shrink-0 whitespace-nowrap"
+            >
+              <Plus className="w-3.5 h-3.5 text-accent-sand" />
+              <span>Lote</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenQuickSale}
+              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1 h-9 px-3 rounded-xl bg-accent-sand text-accent-ink text-[11px] font-display font-extrabold uppercase tracking-wider hover:opacity-90 transition-opacity shrink-0 whitespace-nowrap"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Venta</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -423,65 +436,69 @@ export function LotesStockView({
                 key={batch.id}
                 className="rounded-2xl bg-[#141414] border border-[#262626] overflow-visible"
               >
-                {/* Cabecera minimalista del Lote */}
-                <div className="px-3.5 py-3 sm:px-5 sm:py-3.5 border-b border-border-subtle space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
+                {/* Cabecera de 2 niveles del Lote */}
+                <div className="px-3.5 py-3 sm:px-5 sm:py-3.5 border-b border-border-subtle space-y-2">
+                  {/* Nivel 1: Lote #X + nombre completo + chevron */}
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2 min-w-0">
                       <span className="px-2 py-0.5 rounded-md bg-accent-sand text-accent-ink font-display font-extrabold text-[11px] uppercase tracking-wider shrink-0">
                         Lote #{batch.batch_number}
                       </span>
-                      <h3 className="font-display font-bold text-xs sm:text-sm text-text-primary truncate">
+                      <h3 className="font-display font-bold text-xs sm:text-sm text-text-primary leading-snug">
                         {batch.supplier_name}
                       </h3>
-                      <span className="text-[11px] text-text-secondary tabular-nums-data shrink-0">
-                        {formatShortDate(batch.purchase_date)}
-                      </span>
                     </div>
-
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => onOpenNewUnit(batch)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-bg-primary border border-border-subtle text-[11px] font-display font-bold text-text-primary hover:border-accent-sand/50 transition-colors whitespace-nowrap"
-                      >
-                        <Plus className="w-3 h-3 text-accent-sand" />
-                        <span>Prenda</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => toggleBatch(batch.id)}
-                        aria-label={
-                          isCollapsed ? 'Expandir lote' : 'Colapsar lote'
-                        }
-                        className="p-1.5 rounded-lg bg-bg-primary border border-border-subtle text-text-secondary hover:text-text-primary transition-colors"
-                      >
-                        {isCollapsed ? (
-                          <ChevronDown className="w-3.5 h-3.5" />
-                        ) : (
-                          <ChevronUp className="w-3.5 h-3.5" />
-                        )}
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-text-secondary tabular-nums-data">
-                    <span>
-                      <strong className="text-status-inmediata-text">
-                        {availableInBatch}
-                      </strong>{' '}
-                      / {totalInBatch} disp. · Costo{' '}
-                      <strong className="text-accent-sand">
-                        {formatUsd(batch.unit_cost_bcv)}
-                      </strong>
-                    </span>
 
                     <button
                       type="button"
-                      onClick={() => toggleBatchCosts(batch.id)}
-                      className="text-[11px] font-medium text-text-secondary hover:text-accent-sand underline decoration-border-subtle underline-offset-2 transition-colors"
+                      onClick={() => toggleBatch(batch.id)}
+                      aria-label={
+                        isCollapsed ? 'Expandir lote' : 'Colapsar lote'
+                      }
+                      className="p-1.5 rounded-lg bg-bg-primary border border-border-subtle text-text-secondary hover:text-text-primary transition-colors shrink-0"
                     >
-                      {showCosts ? 'Ocultar costos' : 'Ver costos'}
+                      {isCollapsed ? (
+                        <ChevronDown className="w-3.5 h-3.5" />
+                      ) : (
+                        <ChevronUp className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  </div>
+
+                  {/* Nivel 2: Fecha + resumen stock/costo + Ver costos + botón + Prenda */}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-text-secondary tabular-nums tabular-nums-data min-w-0">
+                      <span>{formatShortDate(batch.purchase_date)}</span>
+                      <span>·</span>
+                      <span>
+                        <strong className="text-status-inmediata-text">
+                          {availableInBatch}
+                        </strong>
+                        /{totalInBatch} disp.
+                      </span>
+                      <span>·</span>
+                      <span>
+                        Costo{' '}
+                        <strong className="text-accent-sand">
+                          {formatUsd(batch.unit_cost_bcv)}
+                        </strong>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => toggleBatchCosts(batch.id)}
+                        className="text-[11px] font-medium text-text-secondary hover:text-accent-sand underline decoration-border-subtle underline-offset-2 transition-colors"
+                      >
+                        {showCosts ? 'Ocultar' : 'Ver costos'}
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => onOpenNewUnit(batch)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-bg-primary border border-border-subtle text-[11px] font-display font-bold text-text-primary hover:border-accent-sand/50 transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <Plus className="w-3 h-3 text-accent-sand" />
+                      <span>Prenda</span>
                     </button>
                   </div>
 

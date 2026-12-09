@@ -170,12 +170,19 @@ export function FinanzasDashboardView({
             <ChevronRight className="w-4 h-4 text-text-secondary shrink-0" />
           </div>
           <div className="flex items-baseline justify-between gap-2">
-            <p className="font-display font-extrabold text-2xl text-text-primary tabular-nums-data">
-              {loading ? '—' : formatUsd(kpis.receivablesTotalBcv)}
-            </p>
-            <div className="text-right text-[11px] text-text-secondary tabular-nums-data">
+            <div className="inline-flex items-baseline gap-1.5 min-w-0">
+              <p className="font-display font-extrabold text-2xl text-text-primary tabular-nums tabular-nums-data whitespace-nowrap">
+                {loading ? '—' : `$${kpis.receivablesTotalBcv.toFixed(2)}`}
+              </p>
+              {!loading && (
+                <span className="px-1.5 py-0.5 rounded bg-accent-sand/10 border border-accent-sand/25 text-[10px] font-display font-bold uppercase tracking-wider text-accent-sand shrink-0">
+                  BCV
+                </span>
+              )}
+            </div>
+            <div className="text-right text-[11px] text-text-secondary tabular-nums tabular-nums-data shrink-0">
               <span>{loading ? '—' : formatBs(kpis.receivablesTotalBs)}</span>
-              <span className="ml-2 text-text-primary/80 font-medium">
+              <span className="ml-1.5 text-text-primary/80 font-medium">
                 · {loading ? '—' : `${kpis.openSalesCount} prendas`}
               </span>
             </div>
@@ -213,7 +220,7 @@ export function FinanzasDashboardView({
               <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-80" />
             </div>
             <p
-              className={`font-display font-extrabold text-lg sm:text-2xl tabular-nums-data truncate ${
+              className={`font-display font-extrabold text-lg sm:text-2xl tabular-nums tabular-nums-data truncate ${
                 !loading && kpis.overdueBcv > 0
                   ? 'text-status-agotado-text'
                   : 'text-text-primary'
@@ -221,7 +228,7 @@ export function FinanzasDashboardView({
             >
               {loading ? '—' : formatUsd(kpis.overdueBcv)}
             </p>
-            <p className="text-[10px] sm:text-[11px] text-text-secondary tabular-nums-data truncate">
+            <p className="text-[10px] sm:text-[11px] text-text-secondary tabular-nums tabular-nums-data truncate">
               {loading
                 ? '—'
                 : `${kpis.overdueCustomersCount} ${
@@ -242,16 +249,16 @@ export function FinanzasDashboardView({
             className="text-left p-3 sm:p-4 rounded-2xl bg-[#141414] border border-[#262626] hover:border-accent-sand/40 space-y-1.5 active:scale-[0.98] transition-transform duration-150 cursor-pointer"
           >
             <div className="flex items-center justify-between gap-1 text-text-secondary">
-              <span className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-display font-bold uppercase tracking-wider truncate">
+              <span className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-display font-bold uppercase tracking-wider whitespace-nowrap">
                 <CalendarClock className="w-3.5 h-3.5 text-accent-sand shrink-0" />
-                <span className="truncate">Próx. Quincena</span>
+                <span>Próx. 15 días</span>
               </span>
               <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-80" />
             </div>
-            <p className="font-display font-extrabold text-lg sm:text-2xl text-text-primary tabular-nums-data truncate">
+            <p className="font-display font-extrabold text-lg sm:text-2xl text-text-primary tabular-nums tabular-nums-data truncate">
               {loading ? '—' : formatUsd(kpis.nextFortnightDueBcv)}
             </p>
-            <p className="text-[10px] sm:text-[11px] text-text-secondary tabular-nums-data truncate">
+            <p className="text-[10px] sm:text-[11px] text-text-secondary tabular-nums tabular-nums-data truncate">
               {loading
                 ? '—'
                 : `${kpis.nextFortnightUnitsCount} ${
@@ -271,7 +278,7 @@ export function FinanzasDashboardView({
           </div>
           <div className="flex items-baseline justify-between gap-2">
             <div>
-              <p className="font-display font-extrabold text-xl text-status-inmediata-text tabular-nums-data">
+              <p className="font-display font-extrabold text-xl text-status-inmediata-text tabular-nums tabular-nums-data">
                 {loading ? '—' : formatUsd(kpis.realizedProfitBcv)}
               </p>
               <p className="text-[10px] uppercase tracking-wider text-text-secondary">
@@ -279,7 +286,7 @@ export function FinanzasDashboardView({
               </p>
             </div>
             <div className="text-right">
-              <p className="font-display font-bold text-sm text-accent-sand tabular-nums-data">
+              <p className="font-display font-bold text-sm text-accent-sand tabular-nums tabular-nums-data">
                 {loading ? '—' : formatUsd(kpis.projectedStockProfitBcv)}
               </p>
               <p className="text-[10px] uppercase tracking-wider text-text-secondary">

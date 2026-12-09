@@ -378,7 +378,7 @@ export function AdminProductsPage() {
           </select>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar whitespace-nowrap pb-0.5">
           {(
             [
               { value: 'all', label: 'Todos', count: statusCounts.all },
@@ -406,7 +406,7 @@ export function AdminProductsPage() {
                 key={pill.value}
                 type="button"
                 onClick={() => setModalityFilter(pill.value)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs border transition-colors duration-150 ${
+                className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs border transition-colors duration-150 ${
                   active
                     ? 'bg-accent-sand border-accent-sand text-accent-ink font-display font-bold'
                     : 'bg-bg-surface border-border-subtle text-text-secondary hover:text-text-primary'
